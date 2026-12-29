@@ -55,7 +55,7 @@ public class GeminiAiService : IAiService
         if (!IsConfigured)
             throw new AiNotConfiguredException();
 
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Model}:generateContent?key={Uri.EscapeDataString(ApiKey!)}";
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Model}:generateContent";
 
         var payload = new
         {
@@ -82,14 +82,16 @@ public class GeminiAiService : IAiService
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
         };
+        req.Headers.Add("x-goog-api-key", ApiKey!);
 
         using var res = await _http.SendAsync(req, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
 
         if (!res.IsSuccessStatusCode)
         {
-            _logger.LogError("Gemini API failed ({StatusCode}): {Body}", (int)res.StatusCode, body.Length > 500 ? body[..500] : body);
-            throw new InvalidOperationException($"Gemini API request failed with status {(int)res.StatusCode}. Verify your GEMINI_API_KEY and model '{Model}'.");
+            var detail = ExtractGeminiErrorMessage(body);
+            _logger.LogError("Gemini API failed ({StatusCode}): {Detail}", (int)res.StatusCode, detail);
+            throw new InvalidOperationException($"Gemini API request failed with status {(int)res.StatusCode} for model '{Model}': {detail}");
         }
 
         using var doc = JsonDocument.Parse(body);
@@ -104,6 +106,24 @@ public class GeminiAiService : IAiService
             throw new InvalidOperationException("Gemini returned an empty response.");
 
         return StripMarkdownCodeFences(text);
+    }
+
+    private static string ExtractGeminiErrorMessage(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("error", out var err) &&
+                err.TryGetProperty("message", out var msg))
+            {
+                return msg.GetString() ?? "Unknown Gemini error.";
+            }
+        }
+        catch
+        {
+            // ignore non-JSON body
+        }
+        return body.Length > 250 ? body[..250] : body;
     }
 
     private static string StripMarkdownCodeFences(string raw)
