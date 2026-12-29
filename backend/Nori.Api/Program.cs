@@ -43,7 +43,7 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
-// Database: PostgreSQL (Npgsql) by default; explicit dev InMemory fallback only when enabled in config.
+// Database: PostgreSQL (Npgsql) by default; supports DATABASE_URL (Neon/Render URI) or ConnectionStrings:DefaultConnection.
 var useInMemory = string.Equals(builder.Configuration["Database:UseInMemoryFallback"], "true", StringComparison.OrdinalIgnoreCase);
 builder.Services.AddDbContext<NoriDbContext>(options =>
 {
@@ -53,11 +53,27 @@ builder.Services.AddDbContext<NoriDbContext>(options =>
     }
     else
     {
-        var conn = builder.Configuration.GetConnectionString("DefaultConnection")
-                   ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection (PostgreSQL) is required.");
-        options.UseNpgsql(conn);
+        var rawConn = Environment.GetEnvironmentVariable("DATABASE_URL")
+                      ?? builder.Configuration.GetConnectionString("DefaultConnection")
+                      ?? throw new InvalidOperationException("DATABASE_URL or ConnectionStrings:DefaultConnection (PostgreSQL) is required.");
+        options.UseNpgsql(NormalizePostgresConnectionString(rawConn));
     }
 });
+
+static string NormalizePostgresConnectionString(string raw)
+{
+    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+        !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+        return raw;
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var user = Uri.UnescapeDataString(userInfo[0]);
+    var pass = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : "";
+    var db = uri.AbsolutePath.TrimStart('/');
+    var port = uri.Port > 0 ? uri.Port : 5432;
+    return $"Host={uri.Host};Port={port};Database={db};Username={user};Password={pass};SSL Mode=Require;Trust Server Certificate=true";
+}
 
 // JWT Authentication
 var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET")
