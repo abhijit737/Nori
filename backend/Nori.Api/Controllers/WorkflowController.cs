@@ -37,16 +37,51 @@ public class WorkflowController : ControllerBase
         _logger = logger;
     }
 
-    // --- Projects ---
+    // --- Projects (with AsNoTracking, filtering, sorting, and pagination) ---
     [HttpGet("projects")]
-    public async Task<ActionResult<List<ProjectSummaryDto>>> ListProjects(CancellationToken ct)
+    public async Task<ActionResult<List<ProjectSummaryDto>>> ListProjects(
+        [FromQuery] string? search,
+        [FromQuery] string? status,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50,
+        [FromQuery] string sortDir = "desc",
+        CancellationToken ct = default)
     {
-        var projects = await _db.Projects
-            .OrderByDescending(p => p.CreatedAt)
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = _db.Projects.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(p =>
+                p.ProjectName.ToLower().Contains(term) ||
+                p.Description.ToLower().Contains(term));
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            var statusTrimmed = status.Trim();
+            query = query.Where(p => p.Status == statusTrimmed);
+        }
+
+        var total = await query.CountAsync(ct);
+        query = string.Equals(sortDir, "asc", StringComparison.OrdinalIgnoreCase)
+            ? query.OrderBy(p => p.CreatedAt)
+            : query.OrderByDescending(p => p.CreatedAt);
+
+        var projects = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(p => new ProjectSummaryDto(
                 p.Id, p.ProjectName, p.Description, p.Status,
                 p.PreviewUrl, p.LatestVersion, p.CreatedAt))
             .ToListAsync(ct);
+
+        Response.Headers["X-Total-Count"] = total.ToString();
+        Response.Headers["X-Page"] = page.ToString();
+        Response.Headers["X-Page-Size"] = pageSize.ToString();
         return Ok(projects);
     }
 
@@ -70,7 +105,10 @@ public class WorkflowController : ControllerBase
     [HttpGet("projects/{id:guid}")]
     public async Task<ActionResult<ProjectDetailDto>> GetProject(Guid id, CancellationToken ct)
     {
+        // Use AsNoTracking + AsSplitQuery to avoid change-tracking overhead and Cartesian join explosion.
         var p = await _db.Projects
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(x => x.Specifications)
             .Include(x => x.Conversations)
             .Include(x => x.BuildHistories)
@@ -246,10 +284,15 @@ public class WorkflowController : ControllerBase
     [HttpGet("projects/{id:guid}/files")]
     public async Task<ActionResult<List<GeneratedFileDto>>> GetFiles(Guid id, CancellationToken ct)
     {
-        var project = await _db.Projects.FindAsync(new object[] { id }, ct);
+        var project = await _db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => new { p.Id, p.LatestVersion })
+            .FirstOrDefaultAsync(ct);
         if (project == null) return NotFound(new { error = "Project not found." });
 
         var files = await _db.GeneratedFiles
+            .AsNoTracking()
             .Where(f => f.ProjectId == id && f.VersionNumber == project.LatestVersion)
             .OrderBy(f => f.FilePath)
             .Select(f => new GeneratedFileDto(f.FilePath, f.Content, f.VersionNumber, f.UpdatedAt))
@@ -332,7 +375,11 @@ public class WorkflowController : ControllerBase
     [HttpGet("projects/{id:guid}/preview")]
     public async Task<ActionResult<object>> GetPreview(Guid id, CancellationToken ct)
     {
-        var project = await _db.Projects.FindAsync(new object[] { id }, ct);
+        var project = await _db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => new { p.Id, p.PreviewUrl })
+            .FirstOrDefaultAsync(ct);
         if (project == null) return NotFound(new { error = "Project not found." });
 
         var url = _exec.GetActivePreviewUrl(id) ?? project.PreviewUrl;
@@ -380,27 +427,44 @@ public class WorkflowController : ControllerBase
     [HttpGet("projects/{id:guid}/enterprise-upgrade/download")]
     public async Task<IActionResult> DownloadEnterpriseZip(Guid id, CancellationToken ct)
     {
-        var latest = await _db.UpgradeHistories
+        var zipPath = await _db.UpgradeHistories
+            .AsNoTracking()
             .Where(u => u.ProjectId == id && u.ZipPath != null)
             .OrderByDescending(u => u.CreatedAt)
+            .Select(u => u.ZipPath)
             .FirstOrDefaultAsync(ct);
 
-        if (latest?.ZipPath == null || !System.IO.File.Exists(latest.ZipPath))
+        if (string.IsNullOrEmpty(zipPath) || !System.IO.File.Exists(zipPath))
             return NotFound(new { error = "No enterprise upgrade package found. Run 'Upgrade to Enterprise' first." });
 
-        var bytes = await System.IO.File.ReadAllBytesAsync(latest.ZipPath, ct);
-        return File(bytes, "application/zip", Path.GetFileName(latest.ZipPath));
+        // Stream directly from disk instead of buffering the entire archive in memory.
+        return PhysicalFile(Path.GetFullPath(zipPath), "application/zip", Path.GetFileName(zipPath));
     }
 
     [HttpGet("projects/{id:guid}/history")]
     public async Task<ActionResult<object>> GetHistory(Guid id, CancellationToken ct)
     {
-        var exists = await _db.Projects.AnyAsync(p => p.Id == id, ct);
+        var exists = await _db.Projects.AsNoTracking().AnyAsync(p => p.Id == id, ct);
         if (!exists) return NotFound(new { error = "Project not found." });
 
-        var builds = await _db.BuildHistories.Where(b => b.ProjectId == id).OrderByDescending(b => b.CreatedAt).ToListAsync(ct);
-        var versions = await _db.ProjectVersions.Where(v => v.ProjectId == id).OrderByDescending(v => v.VersionNumber).ToListAsync(ct);
-        var upgrades = await _db.UpgradeHistories.Where(u => u.ProjectId == id).OrderByDescending(u => u.CreatedAt).ToListAsync(ct);
+        var builds = await _db.BuildHistories
+            .AsNoTracking()
+            .Where(b => b.ProjectId == id)
+            .OrderByDescending(b => b.CreatedAt)
+            .Select(b => new BuildHistoryDto(b.Id, b.VersionNumber, b.BuildStatus, b.OutputLog, b.ErrorMessage, b.ExecutionMode, b.CreatedAt))
+            .ToListAsync(ct);
+        var versions = await _db.ProjectVersions
+            .AsNoTracking()
+            .Where(v => v.ProjectId == id)
+            .OrderByDescending(v => v.VersionNumber)
+            .Select(v => new ProjectVersionDto(v.Id, v.VersionNumber, v.Summary, v.CreatedAt))
+            .ToListAsync(ct);
+        var upgrades = await _db.UpgradeHistories
+            .AsNoTracking()
+            .Where(u => u.ProjectId == id)
+            .OrderByDescending(u => u.CreatedAt)
+            .Select(u => new UpgradeHistoryDto(u.Id, u.UpgradeStatus, u.ReportJson, !string.IsNullOrEmpty(u.ZipPath), u.CreatedAt))
+            .ToListAsync(ct);
 
         return Ok(new { builds, versions, upgrades });
     }

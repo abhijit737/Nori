@@ -33,6 +33,9 @@ public class NoriDbContext : DbContext
         modelBuilder.Entity<Project>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.UserId);
             e.Property(x => x.ProjectName).HasMaxLength(200).IsRequired();
             e.Property(x => x.Status).HasMaxLength(50).IsRequired();
             e.HasOne(x => x.User)
@@ -44,12 +47,14 @@ public class NoriDbContext : DbContext
         modelBuilder.Entity<Conversation>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProjectId, x.CreatedAt });
             e.HasOne(x => x.Project).WithMany(p => p.Conversations).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Specification>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProjectId, x.IsApproved });
             e.HasOne(x => x.Project).WithMany(p => p.Specifications).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -64,24 +69,28 @@ public class NoriDbContext : DbContext
         modelBuilder.Entity<BuildHistory>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProjectId, x.CreatedAt });
             e.HasOne(x => x.Project).WithMany(p => p.BuildHistories).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ProjectVersion>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProjectId, x.VersionNumber });
             e.HasOne(x => x.Project).WithMany(p => p.ProjectVersions).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<UpgradeHistory>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProjectId, x.CreatedAt });
             e.HasOne(x => x.Project).WithMany(p => p.UpgradeHistories).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<AuditLog>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.Action, x.CreatedAt });
             e.Property(x => x.Action).HasMaxLength(150).IsRequired();
         });
     }

@@ -7,6 +7,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "backend", "backend", "{05E8
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nori.Api", "backend\Nori.Api\Nori.Api.csproj", "{9D4E1F85-E4CD-4193-B974-57493BDE1AFD}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{3EDE59E0-4697-4794-BFB1-8C6A0506D635}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nori.Api.Tests", "tests\Nori.Api.Tests\Nori.Api.Tests.csproj", "{D7B6128D-ECB6-4548-84E5-8E533001C89F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,8 +24,13 @@ Global
 		{9D4E1F85-E4CD-4193-B974-57493BDE1AFD}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9D4E1F85-E4CD-4193-B974-57493BDE1AFD}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9D4E1F85-E4CD-4193-B974-57493BDE1AFD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D7B6128D-ECB6-4548-84E5-8E533001C89F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D7B6128D-ECB6-4548-84E5-8E533001C89F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D7B6128D-ECB6-4548-84E5-8E533001C89F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D7B6128D-ECB6-4548-84E5-8E533001C89F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{9D4E1F85-E4CD-4193-B974-57493BDE1AFD} = {05E8B173-BC62-41D8-9FB6-899D4BEC6735}
+		{D7B6128D-ECB6-4548-84E5-8E533001C89F} = {3EDE59E0-4697-4794-BFB1-8C6A0506D635}
 	EndGlobalSection
 EndGlobal

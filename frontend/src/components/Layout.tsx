@@ -11,7 +11,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<SystemStatus | null>(null)
 
   useEffect(() => {
-    NoriApi.getStatus().then(setStatus).catch(() => setStatus(null))
+    const controller = new AbortController()
+    NoriApi.getStatus(controller.signal)
+      .then(setStatus)
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus(null)
+      })
+    return () => controller.abort()
   }, [])
 
   const navItem = (to: string, label: string, icon: React.ReactNode) => {

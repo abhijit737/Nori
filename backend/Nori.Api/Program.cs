@@ -1,11 +1,47 @@
+using System.IO.Compression;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Nori.Api.Application;
 using Nori.Api.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Request body size limit (2 MB) to protect API memory.
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 2 * 1024 * 1024;
+});
+
+// Caching & response compression (Brotli + Gzip).
+builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+
+// Rate limiting to protect API and AI endpoints from abuse.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 
 // Database: PostgreSQL (Npgsql) by default; explicit dev InMemory fallback only when enabled in config.
 var useInMemory = string.Equals(builder.Configuration["Database:UseInMemoryFallback"], "true", StringComparison.OrdinalIgnoreCase);
@@ -58,14 +94,15 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// CORS for Nori React frontend
+// CORS for Nori React frontend (expose pagination headers)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("NoriFrontend", policy =>
     {
         policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
               .AllowAnyHeader()
-              .AllowAnyMethod();
+              .AllowAnyMethod()
+              .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size", "Server-Timing");
     });
 });
 
@@ -76,41 +113,9 @@ if (useInMemory)
     app.Logger.LogWarning("Nori is running with Database:UseInMemoryFallback=true. Data will NOT persist across restarts. Configure PostgreSQL and set Database:UseInMemoryFallback=false for real persistence.");
 }
 
-// Centralized exception handling with explicit 503 for missing Gemini API credentials
-app.UseExceptionHandler(errorApp =>
-{
-    errorApp.Run(async context =>
-    {
-        var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
-        var ex = feature?.Error;
-
-        if (ex is AiNotConfiguredException)
-        {
-            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-            await context.Response.WriteAsJsonAsync(new
-            {
-                error = ex.Message,
-                code = "AI_NOT_CONFIGURED",
-                setupHint = "Set GEMINI_API_KEY in your environment or run: dotnet user-secrets set \"Gemini:ApiKey\" \"YOUR_KEY\" --project backend/Nori.Api"
-            });
-            return;
-        }
-
-        if (ex is InvalidOperationException)
-        {
-            context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsJsonAsync(new { error = ex.Message });
-            return;
-        }
-
-        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        await context.Response.WriteAsJsonAsync(new
-        {
-            error = "An unexpected server error occurred.",
-            traceId = context.TraceIdentifier
-        });
-    });
-});
+app.UseMiddleware<GlobalExceptionMiddleware>();
+app.UseMiddleware<RequestTimingMiddleware>();
+app.UseResponseCompression();
 
 if (app.Environment.IsDevelopment())
 {
@@ -119,6 +124,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("NoriFrontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

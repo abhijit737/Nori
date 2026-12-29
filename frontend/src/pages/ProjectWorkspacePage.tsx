@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import Editor from '@monaco-editor/react'
 import {
@@ -191,7 +191,10 @@ export function ProjectWorkspacePage() {
   if (loading) return <div className="p-8 text-sm text-slate-400">Loading project workspace...</div>
   if (!project) return <div className="p-8 text-sm text-rose-300">{error || 'Project not found.'}</div>
 
-  const activeFile = files.find((f) => f.filePath === activeFilePath) ?? files[0]
+  const activeFile = useMemo(
+    () => files.find((f) => f.filePath === activeFilePath) ?? files[0],
+    [files, activeFilePath],
+  )
   const specApproved = Boolean(project.latestSpecification?.isApproved)
 
   const tabButton = (key: TabKey, label: string, icon: React.ReactNode) => (

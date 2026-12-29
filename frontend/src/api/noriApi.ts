@@ -15,6 +15,7 @@ const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 export const api = axios.create({
   baseURL,
+  timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 })
 
@@ -26,8 +27,29 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      localStorage.removeItem('nori_token')
+      localStorage.removeItem('nori_user')
+    }
+    return Promise.reject(error)
+  },
+)
+
+export interface ListProjectsParams {
+  search?: string
+  status?: string
+  page?: number
+  pageSize?: number
+  sortDir?: 'asc' | 'desc'
+  signal?: AbortSignal
+}
+
 export const NoriApi = {
-  getStatus: async (): Promise<SystemStatus> => (await api.get('/system/status')).data,
+  getStatus: async (signal?: AbortSignal): Promise<SystemStatus> =>
+    (await api.get('/system/status', { signal })).data,
 
   // Auth (JWT)
   register: async (name: string, email: string, password: string): Promise<AuthResponse> =>
@@ -36,10 +58,25 @@ export const NoriApi = {
     (await api.post('/auth/login', { email, password })).data,
 
   // Projects
-  listProjects: async (): Promise<ProjectSummary[]> => (await api.get('/projects')).data,
+  listProjects: async (params?: ListProjectsParams): Promise<ProjectSummary[]> =>
+    (
+      await api.get('/projects', {
+        params: params
+          ? {
+              search: params.search || undefined,
+              status: params.status || undefined,
+              page: params.page,
+              pageSize: params.pageSize,
+              sortDir: params.sortDir,
+            }
+          : undefined,
+        signal: params?.signal,
+      })
+    ).data,
   createProject: async (projectName: string, description: string): Promise<ProjectSummary> =>
     (await api.post('/projects', { projectName, description })).data,
-  getProject: async (id: string): Promise<ProjectDetail> => (await api.get(`/projects/${id}`)).data,
+  getProject: async (id: string, signal?: AbortSignal): Promise<ProjectDetail> =>
+    (await api.get(`/projects/${id}`, { signal })).data,
 
   // Stage 1: Requirements & Spec
   analyzeRequirement: async (projectId: string, prompt: string): Promise<AnalyzeRequirementResponse> =>
