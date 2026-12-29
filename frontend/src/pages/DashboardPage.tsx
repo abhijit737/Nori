@@ -1,0 +1,112 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, FolderOpen, Plus, Sparkles, ShieldCheck, Code2 } from 'lucide-react'
+import { NoriApi, extractApiError } from '../api/noriApi'
+import { StatusBadge } from '../components/StatusBadge'
+import type { ProjectSummary } from '../types'
+
+export function DashboardPage() {
+  const [projects, setProjects] = useState<ProjectSummary[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    NoriApi.listProjects()
+      .then(setProjects)
+      .catch((e) => setError(extractApiError(e)))
+      .finally(() => setLoading(false))
+  }, [])
+
+  return (
+    <div className="mx-auto max-w-6xl px-6 py-8">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white">Welcome to Nori</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Turn plain-language requirements into confirmed specs, live React prototypes, and enterprise-grade repositories.
+          </p>
+        </div>
+        <Link
+          to="/new"
+          className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+        >
+          <Plus className="h-4 w-4" />
+          New Application
+        </Link>
+      </div>
+
+      <div className="mb-8 grid gap-4 md:grid-cols-3">
+        <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-4">
+          <Sparkles className="mb-2 h-5 w-5 text-sky-400" />
+          <div className="text-sm font-semibold text-white">Stage 1 · Understand</div>
+          <p className="mt-1 text-xs text-slate-400">Clarify ambiguities and approve an editable JSON specification before coding.</p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-4">
+          <Code2 className="mb-2 h-5 w-5 text-emerald-400" />
+          <div className="text-sm font-semibold text-white">Stage 2 · Prototype</div>
+          <p className="mt-1 text-xs text-slate-400">Generate real React source files, inspect in Monaco, preview live, and iterate via chat.</p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-4">
+          <ShieldCheck className="mb-2 h-5 w-5 text-violet-400" />
+          <div className="text-sm font-semibold text-white">Stage 3 · Enterprise Upgrade</div>
+          <p className="mt-1 text-xs text-slate-400">Scaffold JWT/RBAC, Postgres EF Core backend, CI/CD, security scan, Docker, and ZIP export.</p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-[#0F172A]">
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-white">Recent Projects</h2>
+          <span className="text-xs text-slate-400">{projects.length} total</span>
+        </div>
+
+        {loading ? (
+          <div className="p-8 text-center text-sm text-slate-400">Loading projects...</div>
+        ) : error ? (
+          <div className="p-6 text-sm text-rose-300">{error}</div>
+        ) : projects.length === 0 ? (
+          <div className="p-10 text-center">
+            <FolderOpen className="mx-auto mb-3 h-10 w-10 text-slate-600" />
+            <div className="text-sm font-medium text-slate-200">No projects yet</div>
+            <p className="mt-1 text-xs text-slate-400">Create your first project to start Stage 1 requirement analysis.</p>
+            <Link
+              to="/new"
+              className="mt-4 inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+            >
+              Start with Employee Management Example
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-800">
+            {projects.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-slate-800/30">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-sm font-semibold text-white">{p.projectName}</span>
+                    <StatusBadge status={p.status} />
+                    {p.latestVersion > 0 && (
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-300">
+                        v{p.latestVersion}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 truncate text-xs text-slate-400">{p.description || 'No description provided.'}</p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-xs text-slate-500">{new Date(p.createdAt).toLocaleString()}</span>
+                  <Link
+                    to={`/projects/${p.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+                  >
+                    Open Project
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

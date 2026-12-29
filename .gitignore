@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+**/dist/
+bin/
+obj/
+**/bin/
+**/obj/
+
+# Secrets & local env
+.env
+.env.local
+appsettings.Local.json
+**/appsettings.Development.local.json
+
+# Generated apps (keep folder)
+generated/*
+!generated/.gitkeep
+
+# IDE / OS
+.vs/
+.vscode/
+*.user
+*.suo
+.DS_Store
+Thumbs.db

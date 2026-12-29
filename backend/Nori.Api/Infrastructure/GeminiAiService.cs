@@ -1,0 +1,300 @@
+using System.Text;
+using System.Text.Json;
+using Nori.Api.Application;
+
+namespace Nori.Api.Infrastructure;
+
+public class AiNotConfiguredException : Exception
+{
+    public AiNotConfiguredException()
+        : base("Gemini API key is not configured. Set the GEMINI_API_KEY environment variable or configure Gemini:ApiKey via dotnet user-secrets.") { }
+}
+
+public interface IAiService
+{
+    bool IsConfigured { get; }
+    string Model { get; }
+    Task<AnalyzeRequirementResponse> AnalyzeRequirementAsync(Guid projectId, string prompt, CancellationToken ct = default);
+    Task<ApplicationSpecification> GenerateSpecificationAsync(string projectName, string conversationTranscript, string? extraNotes, CancellationToken ct = default);
+    Task<List<GeneratedFilePayload>> GenerateAppFilesAsync(ApplicationSpecification spec, CancellationToken ct = default);
+    Task<(List<GeneratedFilePayload> UpdatedFiles, string Summary)> ApplyFollowUpAsync(ApplicationSpecification spec, List<GeneratedFilePayload> existingFiles, string followUpPrompt, CancellationToken ct = default);
+    Task<List<GeneratedFilePayload>> RepairBuildAsync(ApplicationSpecification spec, List<GeneratedFilePayload> existingFiles, string buildError, CancellationToken ct = default);
+}
+
+public class GeminiAiService : IAiService
+{
+    private readonly HttpClient _http;
+    private readonly IConfiguration _config;
+    private readonly ILogger<GeminiAiService> _logger;
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    public GeminiAiService(HttpClient http, IConfiguration config, ILogger<GeminiAiService> logger)
+    {
+        _http = http;
+        _config = config;
+        _logger = logger;
+    }
+
+    private string? ApiKey =>
+        Environment.GetEnvironmentVariable("GEMINI_API_KEY")
+        ?? _config["Gemini:ApiKey"];
+
+    public string Model =>
+        Environment.GetEnvironmentVariable("GEMINI_MODEL")
+        ?? _config["Gemini:Model"]
+        ?? "gemini-2.0-flash";
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+
+    private async Task<string> GenerateJsonAsync(string systemPrompt, string userPrompt, CancellationToken ct)
+    {
+        if (!IsConfigured)
+            throw new AiNotConfiguredException();
+
+        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Model}:generateContent?key={Uri.EscapeDataString(ApiKey!)}";
+
+        var payload = new
+        {
+            systemInstruction = new
+            {
+                parts = new[] { new { text = systemPrompt } }
+            },
+            contents = new[]
+            {
+                new
+                {
+                    role = "user",
+                    parts = new[] { new { text = userPrompt } }
+                }
+            },
+            generationConfig = new
+            {
+                temperature = 0.25,
+                responseMimeType = "application/json"
+            }
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+
+        using var res = await _http.SendAsync(req, ct);
+        var body = await res.Content.ReadAsStringAsync(ct);
+
+        if (!res.IsSuccessStatusCode)
+        {
+            _logger.LogError("Gemini API failed ({StatusCode}): {Body}", (int)res.StatusCode, body.Length > 500 ? body[..500] : body);
+            throw new InvalidOperationException($"Gemini API request failed with status {(int)res.StatusCode}. Verify your GEMINI_API_KEY and model '{Model}'.");
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var text = doc.RootElement
+            .GetProperty("candidates")[0]
+            .GetProperty("content")
+            .GetProperty("parts")[0]
+            .GetProperty("text")
+            .GetString();
+
+        if (string.IsNullOrWhiteSpace(text))
+            throw new InvalidOperationException("Gemini returned an empty response.");
+
+        return StripMarkdownCodeFences(text);
+    }
+
+    private static string StripMarkdownCodeFences(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith("```"))
+        {
+            var firstNewLine = trimmed.IndexOf('\n');
+            if (firstNewLine > 0) trimmed = trimmed[(firstNewLine + 1)..];
+            if (trimmed.EndsWith("```")) trimmed = trimmed[..^3];
+        }
+        return trimmed.Trim();
+    }
+
+    public async Task<AnalyzeRequirementResponse> AnalyzeRequirementAsync(Guid projectId, string prompt, CancellationToken ct = default)
+    {
+        const string sys = """
+            You are Nori, a senior software architect analyzing an application requirement.
+            Identify missing or ambiguous requirements and ask 3 to 5 crisp, high-value clarification questions.
+            Return ONLY valid JSON matching this schema:
+            {
+              "summary": "string",
+              "ambiguities": ["string"],
+              "questions": [
+                {
+                  "id": "q1",
+                  "question": "string",
+                  "rationale": "string",
+                  "suggestedOptions": ["string"]
+                }
+              ]
+            }
+            """;
+
+        var json = await GenerateJsonAsync(sys, $"User requirement:\n{prompt}", ct);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        var summary = root.TryGetProperty("summary", out var s) ? s.GetString() ?? "" : "";
+        var ambiguities = root.TryGetProperty("ambiguities", out var a)
+            ? JsonSerializer.Deserialize<List<string>>(a.GetRawText(), JsonOpts) ?? new()
+            : new();
+        var questions = root.TryGetProperty("questions", out var q)
+            ? JsonSerializer.Deserialize<List<ClarificationQuestion>>(q.GetRawText(), JsonOpts) ?? new()
+            : new();
+
+        return new AnalyzeRequirementResponse(projectId, summary, ambiguities, questions, Model);
+    }
+
+    public async Task<ApplicationSpecification> GenerateSpecificationAsync(string projectName, string conversationTranscript, string? extraNotes, CancellationToken ct = default)
+    {
+        const string sys = """
+            You are Nori, a senior software architect.
+            Generate a clean, structured application specification from the requirement and clarification answers.
+            Return ONLY valid JSON matching this exact schema:
+            {
+              "applicationName": "string",
+              "description": "string",
+              "users": ["string"],
+              "screens": ["string"],
+              "features": ["string"],
+              "entities": [{ "name": "string", "properties": ["string"] }],
+              "businessRules": ["string"],
+              "apiRequirements": ["string"]
+            }
+            """;
+
+        var user = $"Project Name: {projectName}\n\nConversation:\n{conversationTranscript}\n\nExtra notes:\n{extraNotes ?? "None"}";
+        var json = await GenerateJsonAsync(sys, user, ct);
+        var spec = JsonSerializer.Deserialize<ApplicationSpecification>(json, JsonOpts)
+                   ?? throw new InvalidOperationException("Could not parse application specification JSON from Gemini.");
+        return spec;
+    }
+
+    public async Task<List<GeneratedFilePayload>> GenerateAppFilesAsync(ApplicationSpecification spec, CancellationToken ct = default)
+    {
+        const string sys = """
+            You are Nori, a senior React + Vite + Tailwind CSS developer.
+            Generate a complete, polished, IMMEDIATELY RUNNABLE React application (JSX, no TypeScript errors) using ONLY these pre-installed packages:
+            - react, react-dom
+            - lucide-react (icons)
+            - tailwindcss (utility classes)
+
+            Rules:
+            - Use localStorage persistence with realistic seed data so the app works immediately without a backend server.
+            - Generate reusable components under src/components/ and views/pages under src/pages/.
+            - Ensure src/App.jsx imports everything cleanly with exact relative paths.
+            - Do NOT generate package.json, vite.config.js, postcss.config.js, or tailwind.config.js (the starter template already provides them).
+            - Do NOT use external image URLs that might fail to load.
+            - Make the UI modern, responsive, dark-slate themed, crisp, and professional.
+            - Return ONLY valid JSON:
+              {
+                "files": [
+                  { "path": "index.html", "content": "..." },
+                  { "path": "src/App.jsx", "content": "..." },
+                  { "path": "src/components/...", "content": "..." },
+                  { "path": "src/pages/...", "content": "..." }
+                ]
+              }
+            """;
+
+        var specJson = JsonSerializer.Serialize(spec, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var json = await GenerateJsonAsync(sys, $"Approved specification:\n{specJson}", ct);
+        return ParseFilesEnvelope(json);
+    }
+
+    public async Task<(List<GeneratedFilePayload> UpdatedFiles, string Summary)> ApplyFollowUpAsync(
+        ApplicationSpecification spec,
+        List<GeneratedFilePayload> existingFiles,
+        string followUpPrompt,
+        CancellationToken ct = default)
+    {
+        const string sys = """
+            You are Nori, modifying an existing working React + Vite + Tailwind CSS application.
+            Return ONLY the files that need to be added or updated — do NOT unnecessarily regenerate unchanged files.
+            Preserve all existing working features.
+            Use ONLY react, react-dom, lucide-react, and tailwindcss.
+            Return ONLY valid JSON:
+            {
+              "summary": "Short description of the changes made",
+              "files": [
+                { "path": "src/...", "content": "FULL updated file content" }
+              ]
+            }
+            """;
+
+        var context = BuildFilesContext(existingFiles);
+        var user = $"Spec: {JsonSerializer.Serialize(spec, JsonOpts)}\n\nExisting files:\n{context}\n\nRequested change:\n{followUpPrompt}";
+        var json = await GenerateJsonAsync(sys, user, ct);
+
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var summary = root.TryGetProperty("summary", out var s) ? s.GetString() ?? "Applied follow-up changes" : "Applied follow-up changes";
+        var files = ParseFilesEnvelope(json);
+        return (files, summary);
+    }
+
+    public async Task<List<GeneratedFilePayload>> RepairBuildAsync(
+        ApplicationSpecification spec,
+        List<GeneratedFilePayload> existingFiles,
+        string buildError,
+        CancellationToken ct = default)
+    {
+        const string sys = """
+            You are Nori, repairing a Vite React build error.
+            Analyze the error and return ONLY the fixed file(s) with complete valid content.
+            Return ONLY valid JSON:
+            {
+              "files": [
+                { "path": "src/...", "content": "FULL fixed file content" }
+              ]
+            }
+            """;
+
+        var context = BuildFilesContext(existingFiles);
+        var user = $"Build error:\n{buildError}\n\nExisting files:\n{context}";
+        var json = await GenerateJsonAsync(sys, user, ct);
+        return ParseFilesEnvelope(json);
+    }
+
+    private static List<GeneratedFilePayload> ParseFilesEnvelope(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("files", out var filesEl) || filesEl.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("Gemini response did not include a 'files' array.");
+
+        var list = new List<GeneratedFilePayload>();
+        foreach (var el in filesEl.EnumerateArray())
+        {
+            var path = el.GetProperty("path").GetString() ?? "";
+            var content = el.GetProperty("content").GetString() ?? "";
+            if (!PathSecurity.TryNormalizeRelativePath(path, out var safePath))
+                continue;
+            list.Add(new GeneratedFilePayload(safePath, content));
+        }
+
+        if (list.Count == 0)
+            throw new InvalidOperationException("No valid safe source files were returned by Gemini.");
+
+        return list;
+    }
+
+    private static string BuildFilesContext(List<GeneratedFilePayload> files)
+    {
+        var sb = new StringBuilder();
+        foreach (var f in files.OrderBy(x => x.Path))
+        {
+            sb.AppendLine($"--- FILE: {f.Path} ---");
+            sb.AppendLine(f.Content);
+            sb.AppendLine();
+        }
+        return sb.ToString();
+    }
+}
