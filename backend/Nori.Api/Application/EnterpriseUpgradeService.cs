@@ -17,11 +17,13 @@ public interface IEnterpriseUpgradeService
 public class EnterpriseUpgradeService : IEnterpriseUpgradeService
 {
     private readonly string _exportsRoot;
+    private readonly string _templateDir;
 
     public EnterpriseUpgradeService(IWebHostEnvironment env)
     {
         var repoRoot = Path.GetFullPath(Path.Combine(env.ContentRootPath, "..", ".."));
         _exportsRoot = Path.Combine(repoRoot, "generated", "_enterprise_exports");
+        _templateDir = Path.Combine(repoRoot, "templates", "react-vite-starter");
         Directory.CreateDirectory(_exportsRoot);
     }
 
@@ -50,13 +52,44 @@ public class EnterpriseUpgradeService : IEnterpriseUpgradeService
         Directory.CreateDirectory(ciDir);
         Directory.CreateDirectory(docsDir);
 
-        // 1. Copy prototype frontend into frontend/
+        // 1. Copy starter template skeleton into frontend/ so it builds standalone
+        if (Directory.Exists(_templateDir))
+        {
+            string[] skeletonFiles = { "package.json", "vite.config.js", "tailwind.config.js", "postcss.config.js", "index.html", "src/main.jsx", "src/index.css" };
+            foreach (var rel in skeletonFiles)
+            {
+                var src = Path.Combine(_templateDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                var dst = Path.Combine(frontendDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(src) && !File.Exists(dst))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                    File.Copy(src, dst, overwrite: false);
+                }
+            }
+        }
+
+        // 1b. Copy prototype frontend into frontend/
         foreach (var f in currentFiles)
         {
             var dest = Path.Combine(frontendDir, f.FilePath.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             await File.WriteAllTextAsync(dest, f.Content, ct);
         }
+
+        // 1c. Add frontend Dockerfile so docker-compose.yml `build: ./frontend` works out of the box
+        await File.WriteAllTextAsync(Path.Combine(frontendDir, "Dockerfile"), """
+            FROM node:20-alpine AS build
+            WORKDIR /app
+            COPY package*.json ./
+            RUN npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+            COPY . .
+            RUN npm run build
+
+            FROM nginx:alpine
+            COPY --from=build /app/dist /usr/share/nginx/html
+            EXPOSE 80
+            CMD ["nginx", "-g", "daemon off;"]
+            """, ct);
 
         // 2. Scan prototype source for obvious secret patterns
         var securityFindings = ScanForSecrets(currentFiles);
@@ -219,7 +252,26 @@ public class EnterpriseUpgradeService : IEnterpriseUpgradeService
                   bearerFormat: JWT
             """, ct);
 
-        // 5. Automated test project stub
+        // 5. Automated test project (runnable .csproj + starter xUnit test)
+        await File.WriteAllTextAsync(Path.Combine(testsDir, "Enterprise.Tests.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net8.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+                <IsPackable>false</IsPackable>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+                <PackageReference Include="xunit" Version="2.5.3" />
+                <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+              </ItemGroup>
+              <ItemGroup>
+                <ProjectReference Include="..\backend\Enterprise.Api.csproj" />
+              </ItemGroup>
+            </Project>
+            """, ct);
+
         await File.WriteAllTextAsync(Path.Combine(testsDir, "HealthTests.cs"), """
             using Xunit;
 
@@ -257,9 +309,11 @@ public class EnterpriseUpgradeService : IEnterpriseUpgradeService
                       node-version: '20'
                   - name: Restore & build backend
                     run: dotnet build backend/Enterprise.Api.csproj --configuration Release
+                  - name: Run backend tests
+                    run: dotnet test tests/Enterprise.Tests.csproj --configuration Release
                   - name: Install & build frontend
                     working-directory: frontend
-                    run: npm ci && npm run build
+                    run: (npm ci || npm install) && npm run build
                   - name: Dependency audit (frontend)
                     working-directory: frontend
                     run: npm audit --audit-level=high || true
@@ -311,13 +365,14 @@ public class EnterpriseUpgradeService : IEnterpriseUpgradeService
             new("EF Core Migrations", "Instructions Included", "Run `dotnet ef migrations add InitialCreate && dotnet ef database update` against target Postgres.", true),
             new("Separate Frontend & Backend", "Implemented", "Split into frontend/ (React) and backend/ (ASP.NET Core Web API).", false),
             new("REST API Contract", "Generated", "docs/openapi.yaml generated as starting contract.", true),
-            new("Automated Tests", "Scaffolded", "tests/HealthTests.cs starter xUnit test created; expand domain coverage before release.", true),
-            new("CI/CD Pipeline", "Generated", ".github/workflows/ci.yml builds backend + frontend and runs npm audit.", false),
+            new("Automated Tests", "Scaffolded", "tests/Enterprise.Tests.csproj and tests/HealthTests.cs starter xUnit test created; expand domain coverage before release.", true),
+            new("CI/CD Pipeline", "Generated", ".github/workflows/ci.yml builds backend, runs dotnet test, builds frontend, and runs npm audit.", false),
             new("Secret Detection", securityFindings.Count == 0 ? "Passed" : "Review Required",
                 securityFindings.Count == 0 ? "No obvious hardcoded secrets detected in generated prototype files." : $"{securityFindings.Count} potential finding(s) flagged.", securityFindings.Count > 0),
+            new("Input Validation", "Scaffolded", "Generated ASP.NET Core backend uses [ApiController] model validation; add DataAnnotations/FluentValidation rules on new domain DTOs.", true),
             new("Centralized Error Handling & Logging", "Implemented", "Global exception handler returning traceId + JSON console logging.", false),
             new("Audit Trail", "Scaffolded", "AuditLog EF Core entity generated for tracking sensitive mutations.", true),
-            new("Docker Deployment & Export", "Implemented", "backend/Dockerfile, docker-compose.yml, .env.example, and downloadable ZIP created.", false)
+            new("Docker Deployment & Export", "Implemented", "backend/Dockerfile, frontend/Dockerfile, docker-compose.yml, .env.example, and downloadable ZIP created.", false)
         };
 
         var report = new EnterpriseUpgradeReport(

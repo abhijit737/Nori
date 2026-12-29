@@ -1,10 +1,13 @@
+using System.IO.Compression;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Nori.Api.Application;
 using Nori.Api.Controllers;
@@ -136,5 +139,52 @@ public class WorkflowControllerQueryTests
 
         Assert.Single(items);
         Assert.Equal("2", controller.Response.Headers["X-Total-Count"]);
+    }
+}
+
+public class EnterpriseUpgradeServiceTests
+{
+    private sealed class FakeEnv : IWebHostEnvironment
+    {
+        public string ApplicationName { get; set; } = "Nori.Api";
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+        public string WebRootPath { get; set; } = "";
+        public string EnvironmentName { get; set; } = "Development";
+        public string ContentRootPath { get; set; } = "";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    [Fact]
+    public async Task GenerateUpgradePackage_IncludesFrontendDockerfileTestsAndInputValidation()
+    {
+        var tempRepo = Path.Combine(Path.GetTempPath(), $"nori-ent-test-{Guid.NewGuid():N}");
+        var fakeContentRoot = Path.Combine(tempRepo, "backend", "Nori.Api");
+        Directory.CreateDirectory(fakeContentRoot);
+        try
+        {
+            var svc = new EnterpriseUpgradeService(new FakeEnv { ContentRootPath = fakeContentRoot });
+            var project = new Project { ProjectName = "Employee App", LatestVersion = 1 };
+            var files = new List<GeneratedFile>
+            {
+                new() { FilePath = "src/App.jsx", Content = "export default function App(){ return null }" }
+            };
+
+            var (report, zipPath) = await svc.GenerateUpgradePackageAsync(project, null, files);
+
+            Assert.Contains(report.Items, i => i.Area == "Input Validation");
+            Assert.True(File.Exists(zipPath));
+
+            using var archive = ZipFile.OpenRead(zipPath);
+            var entries = archive.Entries.Select(e => e.FullName.Replace('\\', '/')).ToHashSet();
+            Assert.Contains("frontend/Dockerfile", entries);
+            Assert.Contains("backend/Dockerfile", entries);
+            Assert.Contains("tests/Enterprise.Tests.csproj", entries);
+            Assert.Contains("docs/openapi.yaml", entries);
+            Assert.Contains(".github/workflows/ci.yml", entries);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRepo)) Directory.Delete(tempRepo, true);
+        }
     }
 }

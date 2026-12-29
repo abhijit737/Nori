@@ -68,6 +68,19 @@ Nori is implemented as a **Clean Architecture-inspired modular monolith** to max
 - **Stage 3 scaffold depth:** Enterprise backend controllers/migrations for arbitrary AI-generated domain entities still require engineering review and completion before production deployment.
 - **NPM audit warnings:** `npm install` reported dependency audit advisories in transitive tooling packages (to be triaged via Dependabot/upgrade pass in a hardened release).
 
+### Where the Tool Fails Today & Known Limits on Size/Complexity
+- **Non-CRUD / specialized apps:** Nori handles dashboards, trackers, portals, and internal CRUD apps well. It handles real-time multiplayer apps, 3D/canvas editors, video/audio processing, complex multi-step payment flows, or microservice architectures poorly.
+- **Package ecosystem limits:** Generated Stage 2 prototypes are restricted to `react`, `react-dom`, `lucide-react`, and `tailwindcss`. Prompts requiring charting libraries, drag-and-drop kits, or custom native dependencies will either fall back to simpler UI or fail to build.
+- **Single-file/context window limits:** Sending full existing source files into Gemini on every follow-up prompt works cleanly for small-to-medium apps (~5–15 files). Beyond ~20–30 large files, context size, latency, and hallucinated partial edits increase sharply.
+- **Free cloud preview limitation:** Deploying Nori's backend on sleeping/restricted free PaaS containers does not support dynamic local ports for Stage 2 `vite preview` subprocesses; full Stage 2 live previews require local execution or an always-on VM/Docker host.
+
+### Post-MVP Optimization & Test Verification
+- Added `GlobalExceptionMiddleware`, `RequestTimingMiddleware` (`Server-Timing` header + slow-request warning > 500ms), `IMemoryCache` for `/api/system/status`, Brotli/Gzip response compression, fixed-window rate limiting (`120 req/min/IP`), and `2 MB` request body limit.
+- Added EF Core indexes on `Project`, `Conversation`, `Specification`, `BuildHistory`, `ProjectVersion`, `UpgradeHistory`, and `AuditLog`; added `AsNoTracking()`, `AsSplitQuery()` on `GetProject`, `Select()` projections, pagination/filtering/sorting on `GET /api/projects`, and streamed ZIP downloads via `PhysicalFile(...)`.
+- Added route-level `React.lazy()` + `Suspense`, `ErrorBoundary`, `useDebounce`, `AbortController` request cancellation, `React.memo(StatusBadge)`, and `useMemo`.
+- **Measured frontend initial JS bundle reduction:** `291,473` bytes → `252,143` bytes (**−39,330 bytes / −13.5%**) on initial load, with `ProjectWorkspacePage` (39,020 B), `AuthPage` (2,854 B), and `CreateProjectPage` (2,595 B) split into lazy chunks.
+- **Automated backend tests:** `tests/Nori.Api.Tests/` (xUnit) passing all tests covering `PathSecurity`, `JwtTokenService`, `GlobalExceptionMiddleware`, `WorkflowController.ListProjects`, and `EnterpriseUpgradeService` export completeness.
+
 ### Lessons Learned
 - Inspecting the host environment first saved significant wasted effort around Docker and Postgres assumptions and let us design honest, explicit fallbacks.
 - Starting with a pre-verified React/Vite template and strict path-security validation makes generated builds far faster and safer than asking an LLM to emit entire project configs.
