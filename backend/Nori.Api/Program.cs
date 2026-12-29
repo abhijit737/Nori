@@ -110,12 +110,17 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// CORS for Nori React frontend (expose pagination headers)
+// CORS for Nori React frontend (supports local dev + Cors:AllowedOrigins env var for Azure Static Web Apps / Vercel)
+var configuredOrigins = (Environment.GetEnvironmentVariable("CORS_ALLOWED_ORIGINS")
+                         ?? builder.Configuration["Cors:AllowedOrigins"]
+                         ?? "http://localhost:5173,http://127.0.0.1:5173")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("NoriFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
+        policy.WithOrigins(configuredOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size", "Server-Timing");
