@@ -46,7 +46,7 @@ public class GeminiAiService : IAiService
     public string Model =>
         Environment.GetEnvironmentVariable("GEMINI_MODEL")
         ?? _config["Gemini:Model"]
-        ?? "gemini-2.0-flash";
+        ?? "gemini-2.5-flash";
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 
