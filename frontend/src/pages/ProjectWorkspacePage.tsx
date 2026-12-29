@@ -188,13 +188,14 @@ export function ProjectWorkspacePage() {
       await refreshProject()
     })
 
-  if (loading) return <div className="p-8 text-sm text-slate-400">Loading project workspace...</div>
-  if (!project) return <div className="p-8 text-sm text-rose-300">{error || 'Project not found.'}</div>
-
   const activeFile = useMemo(
     () => files.find((f) => f.filePath === activeFilePath) ?? files[0],
     [files, activeFilePath],
   )
+
+  if (loading) return <div className="p-8 text-sm text-slate-400">Loading project workspace...</div>
+  if (!project) return <div className="p-8 text-sm text-rose-300">{error || 'Project not found.'}</div>
+
   const specApproved = Boolean(project.latestSpecification?.isApproved)
 
   const tabButton = (key: TabKey, label: string, icon: React.ReactNode) => (
