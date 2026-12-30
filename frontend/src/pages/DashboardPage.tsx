@@ -59,7 +59,7 @@ export function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">Welcome to Nori</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Turn plain-language requirements into confirmed specs, live React prototypes, and enterprise-grade repositories.
+            Turn plain-language business ideas into confirmed plans, working apps, and launch-ready systems.
           </p>
         </div>
         <Link
@@ -75,17 +75,17 @@ export function DashboardPage() {
         <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-4">
           <Sparkles className="mb-2 h-5 w-5 text-sky-400" />
           <div className="text-sm font-semibold text-white">Stage 1 · Understand</div>
-          <p className="mt-1 text-xs text-slate-400">Clarify ambiguities and approve an editable JSON specification before coding.</p>
+          <p className="mt-1 text-xs text-slate-400">Share your idea, answer simple business questions, and confirm the plan before anything is built.</p>
         </div>
         <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-4">
           <Code2 className="mb-2 h-5 w-5 text-emerald-400" />
-          <div className="text-sm font-semibold text-white">Stage 2 · Prototype</div>
-          <p className="mt-1 text-xs text-slate-400">Generate real React source files, inspect in Monaco, preview live, and iterate via chat.</p>
+          <div className="text-sm font-semibold text-white">Stage 2 · Working App</div>
+          <p className="mt-1 text-xs text-slate-400">See your interactive app live right away, try adding and editing records, and request changes anytime.</p>
         </div>
         <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-4">
           <ShieldCheck className="mb-2 h-5 w-5 text-violet-400" />
-          <div className="text-sm font-semibold text-white">Stage 3 · Enterprise Upgrade</div>
-          <p className="mt-1 text-xs text-slate-400">Scaffold JWT/RBAC, Postgres EF Core backend, CI/CD, security scan, Docker, and ZIP export.</p>
+          <div className="text-sm font-semibold text-white">Stage 3 · Ready for Business</div>
+          <p className="mt-1 text-xs text-slate-400">Upgrade with user access controls, reliable data storage, safety checks, audit tracking, and full ownership.</p>
         </div>
       </div>
 
