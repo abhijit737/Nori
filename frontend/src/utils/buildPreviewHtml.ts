@@ -196,6 +196,21 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
         }
       });
 
+      // Expose common Lucide icons globally inside the preview iframe so missing imports (e.g. Eye, EyeOff) never crash rendering.
+      const GLOBAL_ICONS = [
+        'Eye', 'EyeOff', 'Plus', 'Edit', 'Edit2', 'Pencil', 'Trash', 'Trash2', 'Search',
+        'Users', 'User', 'Calendar', 'Clock', 'Settings', 'LogOut', 'LogIn', 'LayoutDashboard',
+        'Home', 'FileText', 'ClipboardList', 'Stethoscope', 'Heart', 'Pill', 'Building', 'Building2',
+        'Mail', 'Phone', 'Check', 'CheckCircle', 'X', 'XCircle', 'Lock', 'Shield', 'BarChart',
+        'BarChart2', 'BarChart3', 'ShoppingCart', 'DollarSign', 'Bell', 'Filter', 'Download',
+        'Menu', 'ChevronRight', 'ChevronLeft', 'ChevronDown', 'ChevronUp', 'Activity', 'AlertCircle'
+      ];
+      GLOBAL_ICONS.forEach(function (iconName) {
+        if (typeof window[iconName] === 'undefined') {
+          window[iconName] = lucideProxy[iconName];
+        }
+      });
+
       function findFileKey(candidate) {
         const lower = candidate.toLowerCase();
         const keys = Object.keys(files);
