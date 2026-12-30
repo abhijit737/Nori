@@ -259,6 +259,13 @@ export function ProjectWorkspacePage() {
             </div>
             <p className="mt-0.5 max-w-3xl truncate text-xs text-slate-400">{project.description}</p>
           </div>
+          <button
+            onClick={() => setTab('enterprise')}
+            className="inline-flex items-center gap-2 rounded-lg border border-violet-500/40 bg-violet-500/15 px-3.5 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-500/25"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            Upgrade to Enterprise
+          </button>
         </div>
 
         <div className="flex gap-1 overflow-x-auto">
@@ -625,6 +632,29 @@ export function ProjectWorkspacePage() {
                   </a>
                 )}
               </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+                What Enterprise Grade Includes (Minimum Standard)
+              </h3>
+              <ul className="mt-3 grid gap-2 md:grid-cols-2 text-xs text-slate-200">
+                {[
+                  'Authentication and role-based access (including SuperAdmin)',
+                  'A production database with migrations (PostgreSQL, not in-memory or file storage)',
+                  'Separate frontend and backend services with defined API contracts',
+                  'Automated tests and a build pipeline (CI)',
+                  'Security checks on generated code: secrets, dependencies, input validation',
+                  'Logging, error handling, and audit trail',
+                  'Deployable to the customer’s own cloud or on-premise environment',
+                  'Exportable source code in a repository the customer owns',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             {upgradeReport && (
