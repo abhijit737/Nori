@@ -26,14 +26,14 @@ public class GlobalExceptionMiddleware
         }
         catch (AiNotConfiguredException ex)
         {
-            _logger.LogWarning("AI request rejected because Gemini API key is not configured. TraceId={TraceId}", context.TraceIdentifier);
+            _logger.LogWarning("AI request rejected because no AI API key is configured. TraceId={TraceId}", context.TraceIdentifier);
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsJsonAsync(new
             {
                 error = ex.Message,
                 code = "AI_NOT_CONFIGURED",
-                setupHint = "Set GEMINI_API_KEY in your environment or run: dotnet user-secrets set \"Gemini:ApiKey\" \"YOUR_KEY\" --project backend/Nori.Api",
+                setupHint = "Set GROQ_API_KEY or GEMINI_API_KEY in your environment variables.",
                 traceId = context.TraceIdentifier
             });
         }

@@ -103,7 +103,7 @@ builder.Services.AddAuthorization(options =>
 
 // Application & Infrastructure DI
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
-builder.Services.AddHttpClient<IAiService, GeminiAiService>(client =>
+builder.Services.AddHttpClient<IAiService, AiService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(120);
 });

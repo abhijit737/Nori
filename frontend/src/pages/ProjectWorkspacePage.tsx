@@ -99,12 +99,12 @@ export function ProjectWorkspacePage() {
   }
 
   const handleAnalyze = () =>
-    runAction('Analyzing requirements with Gemini...', async () => {
+    runAction('Analyzing requirements with AI...', async () => {
       if (!id) return
       const res = await NoriApi.analyzeRequirement(id, prompt)
       setAnalysis(res)
       setAnswers({})
-      setNotice(`Gemini identified ${res.questions.length} clarification question(s). Answer them below, then generate the specification.`)
+      setNotice(`AI identified ${res.questions.length} clarification question(s). Answer them below, then generate the specification.`)
       await refreshProject()
     })
 
@@ -283,7 +283,7 @@ export function ProjectWorkspacePage() {
             <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-5">
               <h2 className="text-sm font-semibold text-white">Stage 1: Requirement Analysis</h2>
               <p className="mt-1 text-xs text-slate-400">
-                Describe your app in plain English. Nori calls Gemini to surface ambiguities and ask targeted clarifying questions.
+                Describe your app in plain English. Nori calls AI to surface ambiguities and ask targeted clarifying questions.
               </p>
               <textarea
                 value={prompt}

@@ -7,7 +7,7 @@ namespace Nori.Api.Infrastructure;
 public class AiNotConfiguredException : Exception
 {
     public AiNotConfiguredException()
-        : base("Gemini API key is not configured. Set the GEMINI_API_KEY environment variable or configure Gemini:ApiKey via dotnet user-secrets.") { }
+        : base("AI API key is not configured. Set GROQ_API_KEY or GEMINI_API_KEY in your environment variables.") { }
 }
 
 public interface IAiService
@@ -22,18 +22,18 @@ public interface IAiService
     Task<List<GeneratedFilePayload>> RepairBuildAsync(ApplicationSpecification spec, List<GeneratedFilePayload> existingFiles, string buildError, CancellationToken ct = default);
 }
 
-public class GeminiAiService : IAiService
+public class AiService : IAiService
 {
     private readonly HttpClient _http;
     private readonly IConfiguration _config;
-    private readonly ILogger<GeminiAiService> _logger;
+    private readonly ILogger<AiService> _logger;
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    public GeminiAiService(HttpClient http, IConfiguration config, ILogger<GeminiAiService> logger)
+    public AiService(HttpClient http, IConfiguration config, ILogger<AiService> logger)
     {
         _http = http;
         _config = config;
@@ -104,7 +104,7 @@ public class GeminiAiService : IAiService
 
         if (!res.IsSuccessStatusCode)
         {
-            var detail = ExtractGeminiErrorMessage(body);
+            var detail = ExtractErrorMessage(body);
             _logger.LogError("Gemini API failed ({StatusCode}): {Detail}", (int)res.StatusCode, detail);
             if ((int)res.StatusCode == 503 || detail.Contains("high demand", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Experienced high demand. Try again.");
@@ -169,7 +169,7 @@ public class GeminiAiService : IAiService
 
             if (!res.IsSuccessStatusCode)
             {
-                var detail = ExtractGeminiErrorMessage(body);
+                var detail = ExtractErrorMessage(body);
                 _logger.LogError("Groq API failed ({StatusCode}, jsonMode={JsonMode}): {Detail}", (int)res.StatusCode, useJsonMode, detail);
 
                 if (useJsonMode && (int)res.StatusCode == 400 &&
@@ -213,7 +213,7 @@ public class GeminiAiService : IAiService
         return null;
     }
 
-    private static string ExtractGeminiErrorMessage(string body)
+    private static string ExtractErrorMessage(string body)
     {
         try
         {

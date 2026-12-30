@@ -136,7 +136,7 @@ d:\Nori\
 ├── backend/Nori.Api/                        # ASP.NET Core 10 LTS Web API
 │   ├── Domain/Entities.cs                   # All 9 EF Core entities
 │   ├── Infrastructure/NoriDbContext.cs      # PostgreSQL DbContext & indexes
-│   ├── Infrastructure/GeminiAiService.cs    # Groq & Gemini AI integration
+│   ├── Infrastructure/AiService.cs          # Generic AI service (Groq & Gemini)
 │   ├── Infrastructure/AppExecutionService.cs # Isolated Vite build & preview runner
 │   ├── Infrastructure/Middleware.cs         # GlobalException & RequestTiming middleware
 │   ├── Infrastructure/PathSecurity.cs       # Path traversal & extension guard
