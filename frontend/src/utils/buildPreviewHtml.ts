@@ -6,11 +6,28 @@ import type { GeneratedFileDto } from '../types'
  * and Babel Standalone. Works directly in the browser without needing a cloud
  * preview server or dynamic port.
  */
+function normalizeSource(raw: string): string {
+  if (typeof raw !== 'string') return ''
+  let s = raw
+  // Handle double-escaped JSX strings returned by some LLMs (literal \" and \n instead of real quotes/newlines).
+  if (s.includes('\\n') && !s.includes('\n')) {
+    s = s
+      .replace(/\\\\/g, '\u0000')
+      .replace(/\\r\\n/g, '\n')
+      .replace(/\\n/g, '\n')
+      .replace(/\\t/g, '\t')
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'")
+      .replace(/\u0000/g, '\\')
+  }
+  return s
+}
+
 export function buildPreviewHtml(files: GeneratedFileDto[]): string {
   const fileMap: Record<string, string> = {}
   for (const f of files) {
     const clean = f.filePath.replace(/\\/g, '/').replace(/^\/+/, '')
-    fileMap[clean] = f.content
+    fileMap[clean] = normalizeSource(f.content)
   }
 
   // Safely embed JSON inside a <script> tag.
@@ -125,30 +142,12 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
         return null;
       }
 
-      function normalizeSource(raw) {
-        if (typeof raw !== 'string') return '';
-        let s = raw;
-        // Handle double-escaped JSX strings returned by some LLMs (literal \" and \n instead of real quotes/newlines).
-        if (s.includes('\\n') && !s.includes('\n')) {
-          s = s
-            .replace(/\\\\/g, '\u0000')
-            .replace(/\\r\\n/g, '\n')
-            .replace(/\\n/g, '\n')
-            .replace(/\\t/g, '\t')
-            .replace(/\\"/g, '"')
-            .replace(/\\'/g, "'")
-            .replace(/\u0000/g, '\\');
-        }
-        return s;
-      }
-
       function loadModule(path) {
         if (moduleCache[path]) return moduleCache[path].exports;
-        const rawCode = files[path];
-        if (typeof rawCode !== 'string') {
+        const code = files[path];
+        if (typeof code !== 'string') {
           throw new Error('Module not found: ' + path);
         }
-        const code = normalizeSource(rawCode);
         const mod = { exports: {} };
         moduleCache[path] = mod;
 
