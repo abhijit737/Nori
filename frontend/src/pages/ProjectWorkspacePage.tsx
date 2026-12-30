@@ -168,7 +168,7 @@ export function ProjectWorkspacePage() {
     })
 
   const handleGenerateApp = () =>
-    runAction('Generating React prototype, building, and launching live preview...', async () => {
+    runAction('Building your application...', async () => {
       if (!id) return
       const res = await NoriApi.generateApp(id)
       setFiles(res.files)
