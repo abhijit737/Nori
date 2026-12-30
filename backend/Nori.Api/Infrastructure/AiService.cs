@@ -27,17 +27,20 @@ public class AiService : IAiService
     private readonly HttpClient _http;
     private readonly IConfiguration _config;
     private readonly ILogger<AiService> _logger;
+    private readonly string _generationRules;
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    public AiService(HttpClient http, IConfiguration config, ILogger<AiService> logger)
+    public AiService(HttpClient http, IConfiguration config, ILogger<AiService> logger, IWebHostEnvironment env)
     {
         _http = http;
         _config = config;
         _logger = logger;
+        var rulesPath = Path.Combine(env.ContentRootPath, "Infrastructure", "GenerationRules.md");
+        _generationRules = File.Exists(rulesPath) ? File.ReadAllText(rulesPath) : string.Empty;
     }
 
     private string? GroqApiKey =>
@@ -349,7 +352,8 @@ public class AiService : IAiService
             """;
 
         var specJson = JsonSerializer.Serialize(spec, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        var json = await GenerateJsonAsync(sys, $"Approved specification:\n{specJson}", ct);
+        var fullSys = string.IsNullOrWhiteSpace(_generationRules) ? sys : $"{sys}\n\n{_generationRules}";
+        var json = await GenerateJsonAsync(fullSys, $"Approved specification:\n{specJson}", ct);
         return ParseFilesEnvelope(json);
     }
 
@@ -375,7 +379,8 @@ public class AiService : IAiService
 
         var context = BuildFilesContext(existingFiles);
         var user = $"Spec: {JsonSerializer.Serialize(spec, JsonOpts)}\n\nExisting files:\n{context}\n\nRequested change:\n{followUpPrompt}";
-        var json = await GenerateJsonAsync(sys, user, ct);
+        var fullSys = string.IsNullOrWhiteSpace(_generationRules) ? sys : $"{sys}\n\nPreserve and enforce these rules unless the user explicitly asks to change one:\n{_generationRules}";
+        var json = await GenerateJsonAsync(fullSys, user, ct);
 
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;

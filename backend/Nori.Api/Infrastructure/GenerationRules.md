@@ -1,0 +1,37 @@
+# Nori Generation & Validation Rules (Single Source of Truth)
+
+Every application generated or updated by Nori MUST follow ALL rules below unless the user explicitly asks to override one.
+
+## 1. Mandatory Form & Input Validations
+- **Required fields:** Never accept empty or whitespace-only values for required fields (Name, Title, Email, Phone, Date, etc.). Trim inputs before saving.
+- **Date of Birth (DOB):** MUST NOT be a future date. Enforce `max={new Date().toISOString().split('T')[0]}` on `<input type="date">` AND validate in JS before saving (`dob <= today`). Also reject impossible/ancient dates before `1900-01-01`.
+- **Appointment / Booking / Event dates:** Validate against sensible rules (e.g., disallow past dates for new bookings unless editing historical records).
+- **Email fields:** Must match a valid email pattern (`/^[^\s@]+@[^\s@]+\.[^\s@]+$/`).
+- **Phone / Contact fields:** Must be either a valid email OR a valid phone number (7–15 digits, allowing spaces, `+`, `-`, `()`). Reject plain text like `"test"`.
+- **Names & Text:** Reject strings with only numbers or symbols for person/entity names. Apply sensible min/max lengths.
+- **Numbers / Amounts / Quantities:** Enforce numeric type, `min`/`max`, and prevent negative values for prices, ages, stock counts, and salaries.
+- **Duplicates:** Warn or prevent duplicate unique values (e.g., duplicate email/ID) when adding a new record.
+- **Inline error feedback:** Show clear, friendly inline validation error messages directly under/near the invalid field and **block form submission** until all rules pass. Never silently accept invalid data.
+
+## 2. Full Interactive CRUD & Navigation
+- Every primary entity MUST support **Add (form/modal), View (list/table), Edit, Delete (with confirmation), and Search/Filter**.
+- Wire ALL sidebar/tab navigation buttons to working views — no dead buttons or placeholder screens.
+- Seed 3–5 realistic sample rows with **valid** data (no future DOBs, valid emails/phones).
+- Persist data safely using `localStorage` wrapped in `try/catch`.
+
+## 3. Roles, Security & Business Rules
+- Include `SuperAdmin` with full access plus domain-appropriate roles.
+- State explicitly who has authority to delete users (default: `SuperAdmin` only, unless overridden by user prompt).
+- Adapt role permissions dynamically to the user's prompt.
+- Never hardcode real API keys, passwords, or secrets.
+
+## 4. Clarifying Questions & User Experience
+- Ask **only** business, workflow, and product questions — never technical stack/database/auth-protocol questions.
+- Do not expose raw JSON, API endpoints, or source code to non-technical users in the main UI.
+
+## 5. Clean Output & Preview Compatibility
+- Generate 3–5 clean, focused JSX files (`index.html`, `src/App.jsx`, `src/components/...`, `src/pages/...`).
+- Use only `react`, `react-dom`, `lucide-react`, and `tailwindcss`.
+- Default-export `App` from `src/App.jsx`.
+- Do NOT use external image URLs.
+- Do NOT double-escape quotes, newlines, or backticks in source code.
