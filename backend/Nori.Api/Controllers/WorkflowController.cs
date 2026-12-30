@@ -131,6 +131,29 @@ public class WorkflowController : ControllerBase
         ));
     }
 
+    [HttpPut("projects/{id:guid}")]
+    public async Task<ActionResult<ProjectSummaryDto>> UpdateProject(Guid id, [FromBody] CreateProjectRequest req, CancellationToken ct)
+    {
+        var project = await _db.Projects.FindAsync(new object[] { id }, ct);
+        if (project == null) return NotFound(new { error = "Project not found." });
+
+        project.ProjectName = req.ProjectName.Trim();
+        if (req.Description != null)
+            project.Description = req.Description.Trim();
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            Action = "PROJECT_UPDATED",
+            EntityType = "Project",
+            EntityId = id.ToString()
+        });
+        await _db.SaveChangesAsync(ct);
+
+        return Ok(new ProjectSummaryDto(
+            project.Id, project.ProjectName, project.Description, project.Status,
+            project.PreviewUrl, project.LatestVersion, project.CreatedAt));
+    }
+
     [HttpDelete("projects/{id:guid}")]
     public async Task<IActionResult> DeleteProject(Guid id, CancellationToken ct)
     {
