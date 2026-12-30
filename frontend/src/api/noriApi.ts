@@ -75,6 +75,9 @@ export const NoriApi = {
     ).data,
   createProject: async (projectName: string, description: string): Promise<ProjectSummary> =>
     (await api.post('/projects', { projectName, description })).data,
+  deleteProject: async (id: string): Promise<void> => {
+    await api.delete(`/projects/${id}`)
+  },
   getProject: async (id: string, signal?: AbortSignal): Promise<ProjectDetail> =>
     (await api.get(`/projects/${id}`, { signal })).data,
 

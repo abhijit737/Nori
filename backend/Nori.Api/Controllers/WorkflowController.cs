@@ -131,6 +131,24 @@ public class WorkflowController : ControllerBase
         ));
     }
 
+    [HttpDelete("projects/{id:guid}")]
+    public async Task<IActionResult> DeleteProject(Guid id, CancellationToken ct)
+    {
+        var project = await _db.Projects.FindAsync(new object[] { id }, ct);
+        if (project == null) return NotFound(new { error = "Project not found." });
+
+        _exec.StopPreview(id);
+        _db.Projects.Remove(project);
+        _db.AuditLogs.Add(new AuditLog
+        {
+            Action = "PROJECT_DELETED",
+            EntityType = "Project",
+            EntityId = id.ToString()
+        });
+        await _db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
     // --- Stage 1: Analyze, Clarify, Spec ---
     [HttpPost("requirements/analyze")]
     public async Task<ActionResult<AnalyzeRequirementResponse>> AnalyzeRequirement([FromBody] AnalyzeRequirementRequest req, CancellationToken ct)

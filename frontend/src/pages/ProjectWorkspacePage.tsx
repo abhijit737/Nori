@@ -186,6 +186,22 @@ export function ProjectWorkspacePage() {
       await refreshProject()
     })
 
+  const parsedSpec = useMemo(() => {
+    if (!specDraft) return null
+    try {
+      return JSON.parse(specDraft) as {
+        applicationName?: string
+        description?: string
+        users?: string[]
+        screens?: string[]
+        features?: string[]
+        businessRules?: string[]
+      }
+    } catch {
+      return null
+    }
+  }, [specDraft])
+
   const activeFile = useMemo(
     () => files.find((f) => f.filePath === activeFilePath) ?? files[0],
     [files, activeFilePath],
@@ -380,25 +396,59 @@ export function ProjectWorkspacePage() {
               </div>
             </div>
 
-            {project.latestSpecification ? (
+            {project.latestSpecification && parsedSpec ? (
               <>
-                <div className="overflow-hidden rounded-xl border border-slate-800">
-                  <Editor
-                    height="460px"
-                    language="json"
-                    theme="vs-dark"
-                    value={specDraft}
-                    onChange={(v) => setSpecDraft(v ?? '')}
-                    options={{ minimap: { enabled: false }, fontSize: 13 }}
-                  />
+                <div className="space-y-4 rounded-xl border border-slate-800 bg-[#0F172A] p-6">
+                  <div>
+                    <h3 className="text-base font-bold text-white">{parsedSpec.applicationName || project.projectName}</h3>
+                    <p className="mt-1 text-xs text-slate-300">{parsedSpec.description}</p>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Who Uses It</div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {(parsedSpec.users || []).map((u) => (
+                          <span key={u} className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs text-emerald-200">{u}</span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Screens</div>
+                      <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-300">
+                        {(parsedSpec.screens || []).map((s) => (
+                          <li key={s}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Key Features</div>
+                      <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-300">
+                        {(parsedSpec.features || []).map((f) => (
+                          <li key={f}>{f}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Business Rules</div>
+                      <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-300">
+                        {(parsedSpec.businessRules || []).map((r) => (
+                          <li key={r}>{r}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <button
-                    disabled={Boolean(busy)}
-                    onClick={handleSaveSpec}
+                    type="button"
+                    onClick={() => setTab('stage1')}
                     className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
                   >
-                    Edit / Save Specification
+                    Refine Answers
                   </button>
                   <button
                     disabled={Boolean(busy)}

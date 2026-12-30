@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, FolderOpen, Plus, Search, Sparkles, ShieldCheck, Code2 } from 'lucide-react'
+import { ArrowRight, FolderOpen, Plus, Search, Sparkles, ShieldCheck, Code2, Trash2 } from 'lucide-react'
 import { NoriApi, extractApiError } from '../api/noriApi'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDebounce } from '../hooks/useDebounce'
@@ -14,6 +14,21 @@ export function DashboardPage() {
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  const handleDelete = async (id: string, name: string) => {
+    if (!window.confirm(`Delete project "${name}"? This cannot be undone.`)) return
+    setDeletingId(id)
+    setError(null)
+    try {
+      await NoriApi.deleteProject(id)
+      setProjects((prev) => prev.filter((p) => p.id !== id))
+    } catch (e) {
+      setError(extractApiError(e))
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   const debouncedSearch = useDebounce(search, 300)
 
@@ -124,7 +139,7 @@ export function DashboardPage() {
                 to="/new"
                 className="mt-4 inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
               >
-                Start with Employee Management Example
+                Create Your First Project
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             )}
@@ -154,6 +169,16 @@ export function DashboardPage() {
                     Open Project
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
+                  <button
+                    type="button"
+                    disabled={deletingId === p.id}
+                    onClick={() => void handleDelete(p.id, p.projectName)}
+                    title="Delete project"
+                    aria-label={`Delete ${p.projectName}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             ))}
