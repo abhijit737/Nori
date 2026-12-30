@@ -4,11 +4,24 @@
   <img src="frontend/public/nori-logo.svg" alt="Nori logo" height="44" />
 </p>
 
-**Nori** is a Lovable-like AI application builder that takes a plain-language requirement through three explicit stages:
+**Nori** is a Lovable-like AI application builder that takes a plain-language idea through three explicit stages:
 
-1. **Stage 1 — Understand the Requirement:** Analyze the prompt with Google Gemini, ask clarifying questions for ambiguities, generate an editable JSON specification, and **require explicit confirmation** before code generation.
-2. **Stage 2 — Working Prototype:** Generate runnable React + Vite + Tailwind CSS source files, validate paths, build outside the ASP.NET Core process, display the source in **Monaco Editor** alongside a **live preview iframe**, and support iterative **follow-up prompts** with version preservation on failure.
-3. **Stage 3 — Enterprise-Grade Upgrade:** A distinct workflow that generates a separated `frontend/` + `backend/` (ASP.NET Core 8 + PostgreSQL/Npgsql EF Core + JWT Bearer + RBAC policy + `AuditLog` + structured logging + centralized error handling), `docs/openapi.yaml`, starter xUnit test, GitHub Actions CI, `docker-compose.yml`, security secret-scan report, and a downloadable ZIP package.
+1. **Stage 1 — Understand the Requirement:** Analyze the prompt with AI, ask **business-focused** clarifying questions (no technical jargon like auth methods, stacks, or databases) with **multi-select option chips**, present a clean human-readable Specification Summary (no raw JSON exposed), and **require explicit confirmation** before anything is built.
+2. **Stage 2 — Working Prototype:** Generate runnable React + Vite + Tailwind CSS source files, validate paths against traversal, build outside the ASP.NET Core process, display code in **Monaco Editor** alongside a **live preview iframe**, and support iterative **follow-up prompts** with automatic version preservation on build failure.
+3. **Stage 3 — Enterprise-Grade Upgrade:** A distinct workflow generating a separated `frontend/` (with `Dockerfile` and template skeleton) + `backend/` (ASP.NET Core + PostgreSQL/Npgsql EF Core + JWT Bearer + RBAC policy + `AuditLog` + structured JSON logging + centralized error handling), `docs/openapi.yaml`, runnable xUnit test project (`tests/Enterprise.Tests.csproj`), GitHub Actions CI (`dotnet test` + `npm audit`), `docker-compose.yml`, `.env.example`, secret-scan & input-validation report, and a disk-streamed downloadable ZIP package.
+
+---
+
+## Live Deployment
+
+| Component | Host | URL |
+| --- | --- | --- |
+| **Frontend (React + Vite)** | Azure Static Web Apps (Free) | https://red-island-02c3d7a00.6.azurestaticapps.net |
+| **Backend (.NET 10 LTS API)** | Azure App Service Linux (Free F1, Central India) | https://nori-api-app-fecwgwghdcdzb9g5.centralindia-01.azurewebsites.net |
+| **Health Check** | — | https://nori-api-app-fecwgwghdcdzb9g5.centralindia-01.azurewebsites.net/health |
+| **Database (PostgreSQL)** | Neon (Free, Singapore pooler) | `neondb` (`20261229135652_InitialCreate` applied) |
+
+> **Note:** Stage 1 (prompt → business questions → specification), project management (create, search, filter, delete), JWT auth, and Stage 3 (enterprise upgrade ZIP export) work on the live cloud deployment. **Stage 2's dynamic `vite preview` subprocess** requires local ports and is best demonstrated locally.
 
 ---
 
@@ -16,62 +29,86 @@
 
 | Layer | Technology |
 | --- | --- |
-| **Frontend** | React 18, Vite 5, TypeScript, Tailwind CSS, Axios, Monaco Editor (`@monaco-editor/react`), React Router 6 |
-| **Backend** | ASP.NET Core 8 Web API (C#), Modular Monolith, Swagger/OpenAPI |
-| **Database** | PostgreSQL via Entity Framework Core (`Npgsql.EntityFrameworkCore.PostgreSQL`), with optional explicit `Database:UseInMemoryFallback=true` for local dev without Postgres |
-| **Security** | JWT Bearer Authentication + BCrypt password hashing |
-| **AI** | Google Gemini REST API (`gemini-2.0-flash` configurable via `GEMINI_API_KEY` / `Gemini:Model`) |
-| **Runner** | Isolated local Vite subprocess fallback (`LocalFallback`) with timeouts & path-traversal protection (Docker adapter detection built in) |
+| **Frontend** | React 18, Vite 5, TypeScript, Tailwind CSS, Axios (90s timeout + `AbortController`), Monaco Editor, React Router 6 |
+| **Backend** | ASP.NET Core **10 LTS** (`net10.0`) Web API (C#), Modular Monolith, Swagger/OpenAPI |
+| **Database** | **PostgreSQL** via Entity Framework Core (`Npgsql.EntityFrameworkCore.PostgreSQL`), 9 tables + performance indexes |
+| **Security** | JWT Bearer Auth + BCrypt password hashing, path-traversal protection, fixed-window rate limiting (`120 req/min/IP`), `2 MB` request body limit, `CORS_ALLOWED_ORIGINS` env config |
+| **AI Providers** | **Groq** (`openai/gpt-oss-120b` via `GROQ_API_KEY`, automatic retry fallback for JSON output) **or** **Google Gemini** (`gemini-3.5-flash-lite` via `GEMINI_API_KEY` + `x-goog-api-key` header) |
+| **Testing** | xUnit (`tests/Nori.Api.Tests/`, **15 / 15 passing** on `net10.0`) |
 
 ---
 
-## Prerequisites
+## Database Schema (PostgreSQL)
 
-- **.NET 8 SDK** (repo pins `8.0.101` via `global.json` with `rollForward: latestFeature`)
+Applied via EF Core migration `20261229135652_InitialCreate`:
+
+- **`Users`** — Accounts, BCrypt `PasswordHash`, `Role` (`Unique(Email)`)
+- **`Projects`** — Project metadata, `Status`, `LatestVersion`, `PreviewUrl` (indexes: `Status`, `CreatedAt`, `UserId`)
+- **`Conversations`** — Prompt, clarification Q&A, follow-up history (index: `(ProjectId, CreatedAt)`)
+- **`Specifications`** — Structured spec JSON & explicit `IsApproved` gate (index: `(ProjectId, IsApproved)`)
+- **`GeneratedFiles`** — Versioned source files (`Unique(ProjectId, VersionNumber, FilePath)`)
+- **`ProjectVersions`** — Version snapshots & summaries (index: `(ProjectId, VersionNumber)`)
+- **`BuildHistories`** — Build logs, status, errors, execution mode (index: `(ProjectId, CreatedAt)`)
+- **`UpgradeHistories`** — Stage 3 upgrade reports & ZIP path (index: `(ProjectId, CreatedAt)`)
+- **`AuditLogs`** — Audit trail for auth, project create/delete, spec approve, enterprise upgrade (index: `(Action, CreatedAt)`)
+
+*(No API keys or plain-text passwords are ever stored in the database.)*
+
+---
+
+## Performance & Quality Highlights
+
+- **Backend:** `.AsNoTracking()` on all read-only queries, `.AsSplitQuery()` on `GetProject`, `Select()` projections, server-side pagination/search/status filtering/sorting on `GET /api/projects`, `IMemoryCache` (30s TTL) on `/api/system/status`, Brotli/Gzip response compression, `RequestTimingMiddleware` (`Server-Timing` header + slow-endpoint warning ≥ 500ms), `GlobalExceptionMiddleware`, and disk-streamed ZIP downloads via `PhysicalFile(...)`.
+- **Frontend:** Route-level `React.lazy()` + `Suspense` (measured initial JS bundle cut from **291 KB → ~250 KB**), `ErrorBoundary`, `useDebounce`, `AbortController` cancellation, `React.memo(StatusBadge)`, `useMemo`, `401` token cleanup, and friendly user-facing error handling (`"Experienced high demand. Try again."`, `"Faced problem, try again."`).
+
+---
+
+## Prerequisites (Local Setup)
+
+- **.NET 10 SDK** (or .NET 11 SDK; `global.json` uses `rollForward: latestMajor`)
 - **Node.js 20+** and **npm**
-- **PostgreSQL 15+** (optional for quick local dev since `appsettings.Development.json` enables `Database:UseInMemoryFallback=true` with a startup warning)
-- **Google Gemini API Key** (`GEMINI_API_KEY`) for live Stage 1/2 AI generation
-- **Docker** (optional — if not installed, Nori automatically uses its `LocalFallback` subprocess runner)
+- **PostgreSQL** (e.g., free [Neon](https://neon.tech) account)
+- **Groq API Key** (`GROQ_API_KEY`) **or** **Google Gemini API Key** (`GEMINI_API_KEY`)
+- **Docker** (optional — falls back to `LocalFallback` subprocess runner automatically)
 
 ---
 
-## Configuration
+## Environment Configuration
 
-### 1. Gemini API Key (Required for live AI calls)
-Never commit API keys or put them in the frontend. Set either an environment variable or .NET User Secrets:
+Never commit secrets to Git. Set them via environment variables or `.NET User Secrets`:
 
 ```powershell
-# Option A: Environment variable (current PowerShell session)
+# AI Provider (choose Groq OR Gemini)
+$env:GROQ_API_KEY = "YOUR_GROQ_API_KEY"
+$env:GROQ_MODEL = "openai/gpt-oss-120b"
+# OR
 $env:GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"
-$env:GEMINI_MODEL = "gemini-2.0-flash"
+$env:GEMINI_MODEL = "gemini-3.5-flash-lite"
 
-# Option B: .NET User Secrets (persisted locally outside the repo)
-dotnet user-secrets init --project backend/Nori.Api
-dotnet user-secrets set "Gemini:ApiKey" "YOUR_GEMINI_API_KEY" --project backend/Nori.Api
+# PostgreSQL (supports standard postgresql:// URI directly, e.g. from Neon)
+$env:DATABASE_URL = "postgresql://user:password@host/neondb?sslmode=require"
+
+# Security & CORS
+$env:JWT_SECRET = "replace-with-32-plus-char-random-secret"
+$env:CORS_ALLOWED_ORIGINS = "http://localhost:5173,https://red-island-02c3d7a00.6.azurestaticapps.net"
 ```
 
-> If `GEMINI_API_KEY` is not set, Nori **honestly reports** `aiConfigured: false` in the UI banner and returns `503 Service Unavailable` with setup instructions instead of faking AI output.
-
-### 2. PostgreSQL Database & EF Core Migrations
-For real persistence, set `Database:UseInMemoryFallback` to `false` in `backend/Nori.Api/appsettings.Development.json`, update `ConnectionStrings:DefaultConnection`, and run:
-
+Apply EF Core migrations against PostgreSQL:
 ```powershell
 dotnet tool install --global dotnet-ef
-dotnet ef migrations add InitialCreate --project backend/Nori.Api
 dotnet ef database update --project backend/Nori.Api
 ```
 
 ---
 
-## Running Nori Locally
+## Running & Testing Locally
 
-### Terminal 1 — ASP.NET Core Backend
+### Terminal 1 — Backend API
 ```powershell
 dotnet run --project backend/Nori.Api --urls http://localhost:5000
 ```
 - Swagger UI: `http://localhost:5000/swagger`
 - Health check: `http://localhost:5000/health`
-- System status: `http://localhost:5000/api/system/status`
 
 ### Terminal 2 — React Frontend
 ```powershell
@@ -81,18 +118,11 @@ npm run dev
 ```
 - Nori UI: `http://localhost:5173`
 
----
-
-## Demo Walkthrough (3 Stages)
-
-1. Open `http://localhost:5173` → click **New Project**.
-2. Keep the sample **Employee Management System** prompt → click **Create Project & Start Stage 1**.
-3. **Stage 1:** Click **Analyze Requirement** → answer Gemini's clarifying questions → click **Save Answers & Generate Specification** → inspect/edit the JSON in Monaco → click **Confirm Specification**.
-4. **Stage 2:** Switch to **3. Code & Live Preview** → click **Generate Application** → inspect generated files in Monaco on the left and interact with the live app in the iframe on the right.
-5. **Follow-up change:** In the chat bar, send:
-   `"Add a department filter dropdown and employee count summary to the dashboard."`
-   Verify a new version (`v2`) builds and reloads the live preview (and that a failed build restores the previous working version).
-6. **Stage 3:** Click **Upgrade to Enterprise** → **Run Enterprise Upgrade** → review the implemented vs. scaffolded checklist, security findings, and disclaimer → click **Download ZIP**.
+### Automated Tests
+```powershell
+dotnet test Nori.sln
+```
+- Verified: **15 / 15 passed** on `net10.0`.
 
 ---
 
@@ -100,23 +130,29 @@ npm run dev
 
 ```text
 d:\Nori\
-├── global.json                              # Pins .NET 8 SDK
+├── .github/workflows/                       # Azure App Service & Static Web Apps CI/CD
+├── global.json                              # .NET 10 SDK configuration
 ├── Nori.sln                                 # .NET solution
-├── backend/Nori.Api/                        # ASP.NET Core 8 Web API
-│   ├── Domain/Entities.cs                   # User, Project, Conversation, Specification, GeneratedFile, BuildHistory, ProjectVersion, UpgradeHistory, AuditLog
-│   ├── Infrastructure/NoriDbContext.cs      # EF Core PostgreSQL DbContext
-│   ├── Infrastructure/GeminiAiService.cs    # Real Gemini REST API integration
+├── backend/Nori.Api/                        # ASP.NET Core 10 LTS Web API
+│   ├── Domain/Entities.cs                   # All 9 EF Core entities
+│   ├── Infrastructure/NoriDbContext.cs      # PostgreSQL DbContext & indexes
+│   ├── Infrastructure/GeminiAiService.cs    # Groq & Gemini AI integration
 │   ├── Infrastructure/AppExecutionService.cs # Isolated Vite build & preview runner
-│   ├── Infrastructure/PathSecurity.cs       # Path traversal & extension allowlist guard
+│   ├── Infrastructure/Middleware.cs         # GlobalException & RequestTiming middleware
+│   ├── Infrastructure/PathSecurity.cs       # Path traversal & extension guard
+│   ├── Migrations/                          # Real EF Core InitialCreate migration
 │   ├── Application/Dtos.cs                  # Typed API DTOs
-│   ├── Application/JwtTokenService.cs       # JWT token signing
+│   ├── Application/JwtTokenService.cs       # JWT signing
 │   ├── Application/EnterpriseUpgradeService.cs # Stage 3 generator & ZIP packager
 │   └── Controllers/                         # Auth, System, Workflow REST APIs
+├── tests/Nori.Api.Tests/                    # xUnit unit & controller tests (15/15 passing)
 ├── frontend/                                # React + Vite + TS + Tailwind + Monaco UI
-│   └── public/                              # nori-logo.svg & favicon.svg
+│   └── public/                              # nori-logo.svg, favicon.svg, staticwebapp.config.json
 ├── templates/react-vite-starter/            # Verified base template & cached node_modules
 ├── samples/
-│   ├── employee-management/                 # Complete sample generated React app
+│   ├── employee-management/                 # Reference generated React app
 │   └── employee-management-enterprise/      # Enterprise upgrade sample overview
-└── docs/DEVELOPMENT_REPORT.md               # Candid Strategy, Thought Process & Issues report
+└── docs/DEVELOPMENT_REPORT.md               # Strategy, Thought Process & Issues Encountered
 ```
+
+For full architectural reasoning, trade-offs, and actual issues encountered during development, see [`docs/DEVELOPMENT_REPORT.md`](docs/DEVELOPMENT_REPORT.md).
