@@ -49,6 +49,23 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
 
       window.addEventListener('error', function (e) { showError(e.error || e.message); });
 
+      // Provide safe in-memory localStorage fallback inside sandboxed iframes
+      // so generated CRUD apps never throw SecurityError on Add/Edit/Delete.
+      try {
+        window.localStorage.setItem('__nori_test__', '1');
+        window.localStorage.removeItem('__nori_test__');
+      } catch (_secErr) {
+        const mem = {};
+        Object.defineProperty(window, 'localStorage', {
+          value: {
+            getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+            setItem: function (k, v) { mem[k] = String(v); },
+            removeItem: function (k) { delete mem[k]; },
+            clear: function () { Object.keys(mem).forEach(function (k) { delete mem[k]; }); }
+          }
+        });
+      }
+
       // Minimal proxy for lucide-react icons so generated imports never crash.
       const lucideProxy = new Proxy({}, {
         get: function (_target, prop) {

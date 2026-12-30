@@ -329,8 +329,10 @@ public class GeminiAiService : IAiService
 
             Rules:
             - Keep output concise and focused: generate 3 to 5 clean, well-structured files (e.g., index.html, src/App.jsx, src/components/..., src/pages/...).
-            - Use localStorage persistence with realistic seed data (3-5 sample rows) so the app works immediately without a backend server.
-            - Ensure src/App.jsx imports everything cleanly with exact relative paths.
+            - EVERY primary entity MUST have FULL working CRUD operations (Add new record via form/modal, View list/table, Edit existing record, Delete record, plus Search/Filter) with React state persisted to localStorage and 3-5 realistic seed rows.
+            - Wire ALL sidebar/tab navigation buttons to actually switch views and work interactively — no dead buttons or placeholder screens.
+            - Use localStorage safely (try/catch) so it works everywhere.
+            - Ensure src/App.jsx imports everything cleanly with exact relative paths and default-exports App.
             - Do NOT generate package.json, vite.config.js, postcss.config.js, or tailwind.config.js (the starter template already provides them).
             - Do NOT use external image URLs that might fail to load.
             - Avoid long comments or unnecessary boilerplate so the JSON response completes cleanly.
