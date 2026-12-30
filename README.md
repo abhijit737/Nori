@@ -149,9 +149,6 @@ d:\Nori\
 ├── frontend/                                # React + Vite + TS + Tailwind + Monaco UI
 │   └── public/                              # nori-logo.svg, favicon.svg, staticwebapp.config.json
 ├── templates/react-vite-starter/            # Verified base template & cached node_modules
-├── samples/
-│   ├── employee-management/                 # Reference generated React app
-│   └── employee-management-enterprise/      # Enterprise upgrade sample overview
 └── docs/DEVELOPMENT_REPORT.md               # Strategy, Thought Process & Issues Encountered
 ```
 
