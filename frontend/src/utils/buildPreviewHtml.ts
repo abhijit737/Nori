@@ -59,10 +59,16 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
       const moduleCache = {};
 
       function showError(err) {
+        const msg = err && err.message ? err.message : String(err);
         const el = document.getElementById('nori-error');
         if (el) {
           el.style.display = 'block';
-          el.textContent = 'Preview error: ' + (err && err.message ? err.message : String(err));
+          el.textContent = 'Preview error: ' + msg;
+        }
+        try {
+          window.parent.postMessage({ type: 'NORI_PREVIEW_ERROR', error: msg }, '*');
+        } catch (_postErr) {
+          // ignore if blocked
         }
       }
 

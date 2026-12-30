@@ -53,6 +53,11 @@ export function ProjectWorkspacePage() {
   // Stage 3 state
   const [upgradeReport, setUpgradeReport] = useState<EnterpriseUpgradeReport | null>(null)
   const autoTriggeredForRef = useRef<string | null>(null)
+  const autoRepairStateRef = useRef<{ version: number; count: number; lastErr: string }>({
+    version: -1,
+    count: 0,
+    lastErr: '',
+  })
 
   const refreshProject = async (preserveTab = true) => {
     if (!id) return
@@ -92,6 +97,7 @@ export function ProjectWorkspacePage() {
     setFiles([])
     setActiveFilePath(null)
     setUpgradeReport(null)
+    autoRepairStateRef.current = { version: -1, count: 0, lastErr: '' }
     refreshProject(false)
       .catch((e) => setError(extractApiError(e)))
       .finally(() => setLoading(false))
@@ -216,6 +222,41 @@ export function ProjectWorkspacePage() {
       void handleGenerateApp()
     }
   }, [tab, project, busy])
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; error?: string } | null
+      if (!data || data.type !== 'NORI_PREVIEW_ERROR' || !data.error || !id || !project) return
+      if (project.latestVersion === 0 || busy) return
+
+      const state = autoRepairStateRef.current
+      if (state.version !== project.latestVersion) {
+        state.version = project.latestVersion
+        state.count = 0
+        state.lastErr = ''
+      }
+      // Guard against infinite repair loops: max 2 automatic repairs per error sequence.
+      if (state.count >= 2 || state.lastErr === data.error) return
+
+      state.count += 1
+      state.lastErr = data.error
+      const errMsg = data.error.slice(0, 600)
+
+      void runAction('Detected an issue in your app — fixing it automatically...', async () => {
+        const res = await NoriApi.followUp(
+          id,
+          `Fix this runtime/preview error without removing existing features or breaking validations:\n${errMsg}`,
+        )
+        setFiles(res.files)
+        setPreviewKey((k) => k + 1)
+        setNotice('Issue detected and fixed automatically!')
+        await refreshProject()
+      })
+    }
+
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [id, project, busy])
 
   const parsedSpec = useMemo(() => {
     if (!specDraft) return null
