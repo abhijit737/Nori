@@ -92,9 +92,14 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
           if (prop === 'default') return target;
           if (prop === 'then' || typeof prop === 'symbol') return undefined;
           return function IconStub(props) {
-            const cls = (props && props.className) || 'w-4 h-4';
+            const p = props || {};
+            const sz = p.size || 16;
+            const cls = p.className ? ('inline-block shrink-0 ' + p.className) : 'w-4 h-4 inline-block shrink-0';
             return React.createElement('svg', {
               className: cls,
+              width: sz,
+              height: sz,
+              style: { width: sz, height: sz },
               viewBox: '0 0 24 24',
               fill: 'none',
               stroke: 'currentColor',

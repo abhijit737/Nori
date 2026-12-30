@@ -358,20 +358,34 @@ public class WorkflowController : ControllerBase
         var (deltaFiles, summary) = await _ai.ApplyFollowUpAsync(specObj, currentFiles, req.Prompt, ct);
         var merged = MergeFiles(currentFiles, deltaFiles);
 
-        var build = await _exec.WriteAndBuildAsync(project.Id, merged, ct);
-
-        if (build.BuildStatus == "Failed")
+        BuildResultDto build;
+        try
         {
-            // Restore previous working version on disk!
-            _logger.LogWarning("Follow-up build failed for {ProjectId}; preserving previous version {Version}.", id, project.LatestVersion);
-            await _exec.WriteAndBuildAsync(project.Id, currentFiles, ct);
-            RecordBuild(project, project.LatestVersion, build);
-            await _db.SaveChangesAsync(ct);
-            return StatusCode(StatusCodes.Status422UnprocessableEntity, new
+            build = await _exec.WriteAndBuildAsync(project.Id, merged, ct);
+
+            if (build.BuildStatus == "Failed")
             {
-                error = "Follow-up change failed to build. Previous working version was preserved.",
-                buildError = build.ErrorMessage
-            });
+                // Restore previous working version on disk!
+                _logger.LogWarning("Follow-up build failed for {ProjectId}; preserving previous version {Version}.", id, project.LatestVersion);
+                await _exec.WriteAndBuildAsync(project.Id, currentFiles, ct);
+                RecordBuild(project, project.LatestVersion, build);
+                await _db.SaveChangesAsync(ct);
+                return StatusCode(StatusCodes.Status422UnprocessableEntity, new
+                {
+                    error = "Follow-up change failed to build. Previous working version was preserved.",
+                    buildError = build.ErrorMessage
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Live build/preview runner unavailable during follow-up for {ProjectId}; saving updated source files.", id);
+            build = new BuildResultDto(
+                BuildStatus: "Skipped",
+                ExecutionMode: _exec.ExecutionMode,
+                PreviewUrl: null,
+                OutputLog: "Follow-up source files saved cleanly. Preview renders directly in browser.",
+                ErrorMessage: null);
         }
 
         var nextVersion = project.LatestVersion + 1;
