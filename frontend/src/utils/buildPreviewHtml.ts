@@ -205,6 +205,8 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
           showError('Could not find a valid React component export in ' + entry);
           return;
         }
+        const errEl = document.getElementById('nori-error');
+        if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
         const root = ReactDOM.createRoot(document.getElementById('root'));
         root.render(React.createElement(App));
       } catch (err) {

@@ -20,7 +20,8 @@ Every application generated or updated by Nori MUST follow ALL rules below unles
 - Persist data safely using `localStorage` wrapped in `try/catch`.
 
 ## 3. Roles, Security & Business Rules
-- Support **email + password login** with a **show/hide password toggle button** on all password fields, and role-based access (JWT-based auth in the Stage 3 enterprise backend; interactive demo role/login screen in Stage 2 prototypes when accounts are needed).
+- Support **email + password login** with a **show/hide password toggle button** on all password fields, and role-based access (JWT-based auth in the Stage 3 enterprise backend; interactive demo login screen in Stage 2 prototypes when accounts are needed).
+- When a Stage 2 prototype includes a login screen, **always display the seeded demo account credentials clearly below the Login button** (with one-click fill buttons for `SuperAdmin` and other roles) AND include a working **Register / Sign Up** tab so users are never locked out with `Invalid credentials`.
 - Include `SuperAdmin` with full access plus domain-appropriate roles.
 - State explicitly who has authority to delete users (default: `SuperAdmin` only, unless overridden by user prompt).
 - Adapt role permissions dynamically to the user's prompt.
