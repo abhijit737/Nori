@@ -194,16 +194,22 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
       }
 
       try {
+        const rootEl = document.getElementById('root');
+        const errEl = document.getElementById('nori-error');
+        let selfMounted = false;
+        const origCreateRoot = ReactDOM.createRoot;
+        ReactDOM.createRoot = function () {
+          selfMounted = true;
+          return origCreateRoot.apply(this, arguments);
+        };
         const entry = ['src/App.jsx', 'src/App.js', 'src/App.tsx', 'App.jsx'].map(findFileKey).find(Boolean);
         if (!entry) {
           showError('Could not find src/App.jsx in generated files.');
           return;
         }
-        const rootEl = document.getElementById('root');
         const appMod = loadModule(entry);
-        const errEl = document.getElementById('nori-error');
-        // If src/App.jsx already mounted itself via createRoot(...).render(<App />), do not show a false export error.
-        if (rootEl && rootEl.hasChildNodes()) {
+        ReactDOM.createRoot = origCreateRoot;
+        if (selfMounted || (rootEl && rootEl.hasChildNodes())) {
           if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
           return;
         }
