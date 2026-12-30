@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import Editor from '@monaco-editor/react'
 import {
   CheckCircle2,
   Code2,
@@ -19,6 +18,7 @@ import {
 } from 'lucide-react'
 import { NoriApi, extractApiError } from '../api/noriApi'
 import { StatusBadge } from '../components/StatusBadge'
+import { buildPreviewHtml } from '../utils/buildPreviewHtml'
 import type {
   AnalyzeRequirementResponse,
   EnterpriseUpgradeReport,
@@ -201,6 +201,11 @@ export function ProjectWorkspacePage() {
       return null
     }
   }, [specDraft])
+
+  const previewSrcDoc = useMemo(
+    () => (files.length > 0 ? buildPreviewHtml(files) : ''),
+    [files],
+  )
 
   const activeFile = useMemo(
     () => files.find((f) => f.filePath === activeFilePath) ?? files[0],
@@ -527,78 +532,37 @@ export function ProjectWorkspacePage() {
               )}
             </div>
 
-            {/* Split-screen Editor & Live Preview */}
-            <div className="grid flex-1 min-h-[420px] grid-cols-1 lg:grid-cols-2">
-              {/* LEFT: Explorer + Monaco */}
-              <div className="flex border-r border-slate-800 min-h-[400px]">
-                <div className="w-48 shrink-0 overflow-y-auto border-r border-slate-800 bg-[#0B1120] p-2">
-                  <div className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                    Files ({files.length})
-                  </div>
-                  {files.map((f) => (
-                    <button
-                      key={f.filePath}
-                      onClick={() => setActiveFilePath(f.filePath)}
-                      className={`flex w-full items-center gap-1.5 truncate rounded px-2 py-1.5 text-left text-[11px] transition ${
-                        activeFile?.filePath === f.filePath
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-                      }`}
-                    >
-                      <FileCode2 className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{f.filePath}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="flex-1 min-w-0 bg-[#1e1e1e]">
-                  {activeFile ? (
-                    <Editor
-                      height="100%"
-                      language={
-                        activeFile.filePath.endsWith('.json')
-                          ? 'json'
-                          : activeFile.filePath.endsWith('.css')
-                            ? 'css'
-                            : activeFile.filePath.endsWith('.html')
-                              ? 'html'
-                              : 'javascript'
-                      }
-                      theme="vs-dark"
-                      value={activeFile.content}
-                      options={{ readOnly: true, minimap: { enabled: false }, fontSize: 12 }}
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center p-6 text-xs text-slate-500">
-                      Generated source code will appear here in Monaco Editor.
-                    </div>
-                  )}
-                </div>
+            {/* Full-width Live UI Preview (renders directly in browser via Babel/React UMD when no local Vite URL exists) */}
+            <div className="flex flex-1 flex-col bg-slate-950 min-h-[520px]">
+              <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 text-[11px] text-slate-400">
+                <span>Live Preview</span>
+                <button
+                  onClick={() => setPreviewKey((k) => k + 1)}
+                  className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
+                >
+                  <RefreshCw className="h-3 w-3" /> Refresh
+                </button>
               </div>
-
-              {/* RIGHT: Live Preview iframe */}
-              <div className="flex flex-col bg-slate-950 min-h-[400px]">
-                <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 text-[11px] text-slate-400">
-                  <span>Live Preview</span>
-                  <button
-                    onClick={() => setPreviewKey((k) => k + 1)}
-                    className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
-                  >
-                    <RefreshCw className="h-3 w-3" /> Refresh
-                  </button>
+              {project.previewUrl ? (
+                <iframe
+                  key={`${project.previewUrl}-${previewKey}`}
+                  src={project.previewUrl}
+                  title="Nori Live Preview"
+                  className="flex-1 w-full bg-white min-h-[500px]"
+                />
+              ) : previewSrcDoc ? (
+                <iframe
+                  key={`srcdoc-${previewKey}-${files.length}`}
+                  srcDoc={previewSrcDoc}
+                  sandbox="allow-scripts allow-forms allow-modals"
+                  title="Nori Live Preview"
+                  className="flex-1 w-full bg-slate-950 min-h-[500px]"
+                />
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-slate-500">
+                  Click <strong className="mx-1 text-slate-300">Generate Application</strong> after confirming the spec to render your live UI preview.
                 </div>
-                {project.previewUrl ? (
-                  <iframe
-                    key={`${project.previewUrl}-${previewKey}`}
-                    src={project.previewUrl}
-                    title="Nori Live Preview"
-                    className="flex-1 w-full bg-white"
-                  />
-                ) : (
-                  <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-slate-500">
-                    Click <strong className="mx-1 text-slate-300">Generate Application</strong> after confirming the spec to build and launch a live preview.
-                  </div>
-                )}
-              </div>
+              )}
             </div>
 
             {/* Follow-up Chat Bar */}

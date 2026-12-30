@@ -1,0 +1,149 @@
+import type { GeneratedFileDto } from '../types'
+
+/**
+ * Bundles generated React/JSX source files into a self-contained HTML document
+ * rendered inside a sandboxed iframe via srcDoc using Tailwind CDN, React UMD,
+ * and Babel Standalone. Works directly in the browser without needing a cloud
+ * preview server or dynamic port.
+ */
+export function buildPreviewHtml(files: GeneratedFileDto[]): string {
+  const fileMap: Record<string, string> = {}
+  for (const f of files) {
+    const clean = f.filePath.replace(/\\/g, '/').replace(/^\/+/, '')
+    fileMap[clean] = f.content
+  }
+
+  // Safely embed JSON inside a <script> tag.
+  const serializedFiles = JSON.stringify(fileMap).replace(/<\//g, '<\\/')
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nori Live Preview</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { margin: 0; background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, sans-serif; }
+    #nori-error { display: none; padding: 16px; margin: 16px; border-radius: 8px; background: #450a0a; border: 1px solid #ef4444; color: #fecaca; font-family: monospace; font-size: 12px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <div id="nori-error"></div>
+  <script>
+    (function () {
+      const files = ${serializedFiles};
+      const moduleCache = {};
+
+      function showError(err) {
+        const el = document.getElementById('nori-error');
+        if (el) {
+          el.style.display = 'block';
+          el.textContent = 'Preview error: ' + (err && err.message ? err.message : String(err));
+        }
+      }
+
+      window.addEventListener('error', function (e) { showError(e.error || e.message); });
+
+      // Minimal proxy for lucide-react icons so generated imports never crash.
+      const lucideProxy = new Proxy({}, {
+        get: function (_target, prop) {
+          return function IconStub(props) {
+            const cls = (props && props.className) || 'w-4 h-4';
+            return React.createElement('svg', {
+              className: cls,
+              viewBox: '0 0 24 24',
+              fill: 'none',
+              stroke: 'currentColor',
+              strokeWidth: 2,
+              strokeLinecap: 'round',
+              strokeLinejoin: 'round',
+              'aria-hidden': true
+            }, React.createElement('circle', { cx: 12, cy: 12, r: 9 }),
+               React.createElement('path', { d: 'M12 8v8M8 12h8' }));
+          };
+        }
+      });
+
+      function resolvePath(fromPath, request) {
+        if (!request.startsWith('.')) return null;
+        const baseParts = fromPath.split('/');
+        baseParts.pop();
+        const reqParts = request.split('/');
+        for (const p of reqParts) {
+          if (p === '.' || p === '') continue;
+          if (p === '..') baseParts.pop();
+          else baseParts.push(p);
+        }
+        const joined = baseParts.join('/');
+        const candidates = [
+          joined,
+          joined + '.jsx',
+          joined + '.js',
+          joined + '.tsx',
+          joined + '.ts',
+          joined + '/index.jsx',
+          joined + '/index.js'
+        ];
+        for (const c of candidates) {
+          if (Object.prototype.hasOwnProperty.call(files, c)) return c;
+        }
+        return null;
+      }
+
+      function loadModule(path) {
+        if (moduleCache[path]) return moduleCache[path].exports;
+        const code = files[path];
+        if (typeof code !== 'string') {
+          throw new Error('Module not found: ' + path);
+        }
+        const mod = { exports: {} };
+        moduleCache[path] = mod;
+
+        const transformed = Babel.transform(code, {
+          filename: path,
+          presets: [
+            ['env', { modules: 'commonjs' }],
+            ['react', { runtime: 'classic' }]
+          ]
+        }).code;
+
+        function localRequire(req) {
+          if (req === 'react') return React;
+          if (req === 'react-dom' || req === 'react-dom/client') return ReactDOM;
+          if (req === 'lucide-react') return lucideProxy;
+          if (req.endsWith('.css')) return {};
+          const resolved = resolvePath(path, req);
+          if (resolved) return loadModule(resolved);
+          return {};
+        }
+
+        const fn = new Function('require', 'module', 'exports', 'React', transformed);
+        fn(localRequire, mod, mod.exports, React);
+        return mod.exports;
+      }
+
+      try {
+        const entry = ['src/App.jsx', 'src/App.js', 'src/App.tsx', 'App.jsx'].find(function (p) {
+          return Object.prototype.hasOwnProperty.call(files, p);
+        });
+        if (!entry) {
+          showError('Could not find src/App.jsx in generated files.');
+          return;
+        }
+        const appMod = loadModule(entry);
+        const App = appMod.default || appMod.App || appMod;
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(React.createElement(App));
+      } catch (err) {
+        showError(err);
+      }
+    })();
+  </script>
+</body>
+</html>`
+}
