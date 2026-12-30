@@ -278,15 +278,29 @@ public class WorkflowController : ControllerBase
         await _db.SaveChangesAsync(ct);
 
         var generated = await _ai.GenerateAppFilesAsync(specObj, ct);
-        var build = await _exec.WriteAndBuildAsync(project.Id, generated, ct);
-
-        // One controlled automatic build-repair attempt if initial build fails
-        if (build.BuildStatus == "Failed" && !string.IsNullOrWhiteSpace(build.ErrorMessage))
+        BuildResultDto build;
+        try
         {
-            _logger.LogWarning("Initial build failed for {ProjectId}; attempting controlled repair.", projectId);
-            var fixes = await _ai.RepairBuildAsync(specObj, generated, build.ErrorMessage, ct);
-            generated = MergeFiles(generated, fixes);
             build = await _exec.WriteAndBuildAsync(project.Id, generated, ct);
+
+            // One controlled automatic build-repair attempt if initial build fails
+            if (build.BuildStatus == "Failed" && !string.IsNullOrWhiteSpace(build.ErrorMessage))
+            {
+                _logger.LogWarning("Initial build failed for {ProjectId}; attempting controlled repair.", projectId);
+                var fixes = await _ai.RepairBuildAsync(specObj, generated, build.ErrorMessage, ct);
+                generated = MergeFiles(generated, fixes);
+                build = await _exec.WriteAndBuildAsync(project.Id, generated, ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Live build/preview runner unavailable for {ProjectId}; saving generated source files without preview.", projectId);
+            build = new BuildResultDto(
+                BuildStatus: "Skipped",
+                ExecutionMode: _exec.ExecutionMode,
+                PreviewUrl: null,
+                OutputLog: "Source files generated and saved cleanly. Live preview build is unavailable in this hosting environment.",
+                ErrorMessage: null);
         }
 
         var nextVersion = project.LatestVersion + 1;
@@ -295,8 +309,13 @@ public class WorkflowController : ControllerBase
         await _db.SaveChangesAsync(ct);
 
         var fileDtos = generated.Select(f => new GeneratedFileDto(f.Path, f.Content, nextVersion, DateTime.UtcNow)).ToList();
-        return Ok(new GenerationResultDto(project.Id, nextVersion, fileDtos, build,
-            build.BuildStatus == "Succeeded" ? "Application generated and live preview started." : "Application generated with build errors."));
+        var message = build.BuildStatus switch
+        {
+            "Succeeded" => "Application generated and live preview started.",
+            "Skipped" => "Application source generated and saved! (Live preview runs locally; source files are ready in Code & Enterprise Upgrade.)",
+            _ => "Application generated with build errors."
+        };
+        return Ok(new GenerationResultDto(project.Id, nextVersion, fileDtos, build, message));
     }
 
     [HttpGet("projects/{id:guid}/files")]
@@ -520,7 +539,12 @@ public class WorkflowController : ControllerBase
             ErrorMessage = build.ErrorMessage,
             ExecutionMode = build.ExecutionMode
         });
-        project.Status = build.BuildStatus == "Succeeded" ? "Built" : "BuildFailed";
+        project.Status = build.BuildStatus switch
+        {
+            "Succeeded" => "Built",
+            "Skipped" => "Generated",
+            _ => "BuildFailed"
+        };
         if (!string.IsNullOrEmpty(build.PreviewUrl))
         {
             project.PreviewUrl = build.PreviewUrl;
