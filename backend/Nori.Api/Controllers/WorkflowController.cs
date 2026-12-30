@@ -300,7 +300,18 @@ public class WorkflowController : ControllerBase
         project.Status = "Generating";
         await _db.SaveChangesAsync(ct);
 
-        var generated = await _ai.GenerateAppFilesAsync(specObj, ct);
+        List<GeneratedFilePayload> generated;
+        try
+        {
+            generated = await _ai.GenerateAppFilesAsync(specObj, ct);
+        }
+        catch
+        {
+            // Never leave the project stuck in "Generating" if the AI call fails.
+            project.Status = "SpecApproved";
+            await _db.SaveChangesAsync(ct);
+            throw;
+        }
         BuildResultDto build;
         try
         {

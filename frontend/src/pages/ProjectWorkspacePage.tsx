@@ -211,20 +211,6 @@ export function ProjectWorkspacePage() {
     })
 
   useEffect(() => {
-    if (
-      tab === 'workspace' &&
-      project &&
-      project.latestSpecification?.isApproved &&
-      project.latestVersion === 0 &&
-      !busy &&
-      autoTriggeredForRef.current !== project.id
-    ) {
-      autoTriggeredForRef.current = project.id
-      void handleGenerateApp()
-    }
-  }, [tab, project, busy])
-
-  useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; error?: string } | null
       if (!data || data.type !== 'NORI_PREVIEW_ERROR' || !data.error || !id || !project) return
