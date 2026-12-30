@@ -20,6 +20,8 @@ function normalizeSource(raw: string): string {
       .replace(/\\'/g, "'")
       .replace(/\u0000/g, '\\')
   }
+  // LLMs sometimes emit escaped backticks (\`) and \${ inside JSX template literals.
+  s = s.replace(/\\`/g, '`').replace(/\\\$\{/g, '${')
   return s
 }
 

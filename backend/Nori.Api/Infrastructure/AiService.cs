@@ -409,9 +409,10 @@ public class AiService : IAiService
 
     private static string UnescapeIfDoubleEncoded(string content)
     {
-        if (content.Contains("\\n", StringComparison.Ordinal) && !content.Contains('\n'))
+        var s = content;
+        if (s.Contains("\\n", StringComparison.Ordinal) && !s.Contains('\n'))
         {
-            return content
+            s = s
                 .Replace("\\\\", "\0")
                 .Replace("\\r\\n", "\n")
                 .Replace("\\n", "\n")
@@ -420,7 +421,7 @@ public class AiService : IAiService
                 .Replace("\\'", "'")
                 .Replace("\0", "\\");
         }
-        return content;
+        return s.Replace("\\`", "`").Replace("\\${", "${");
     }
 
     private static List<GeneratedFilePayload> ParseFilesEnvelope(string json)
