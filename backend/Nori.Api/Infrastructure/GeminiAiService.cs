@@ -13,6 +13,7 @@ public class AiNotConfiguredException : Exception
 public interface IAiService
 {
     bool IsConfigured { get; }
+    string Provider { get; }
     string Model { get; }
     Task<AnalyzeRequirementResponse> AnalyzeRequirementAsync(Guid projectId, string prompt, CancellationToken ct = default);
     Task<ApplicationSpecification> GenerateSpecificationAsync(string projectName, string conversationTranscript, string? extraNotes, CancellationToken ct = default);
@@ -52,6 +53,8 @@ public class GeminiAiService : IAiService
         (GeminiApiKey?.StartsWith("gsk_", StringComparison.Ordinal) ?? false);
 
     private string? ActiveApiKey => UseGroq ? (GroqApiKey ?? GeminiApiKey) : GeminiApiKey;
+
+    public string Provider => UseGroq ? "Groq" : "Google Gemini";
 
     public string Model => UseGroq
         ? (Environment.GetEnvironmentVariable("GROQ_MODEL") ?? _config["Groq:Model"] ?? "openai/gpt-oss-120b")

@@ -33,7 +33,7 @@ public class SystemController : ControllerBase
             return new SystemStatusDto(
                 AppName: "Nori",
                 AiConfigured: _ai.IsConfigured,
-                AiProvider: "Google Gemini",
+                AiProvider: _ai.Provider,
                 AiModel: _ai.Model,
                 DatabaseProvider: useInMemory ? "EF InMemory (Dev Fallback — configure Postgres for persistence)" : "PostgreSQL (Npgsql)",
                 DockerAvailable: _exec.DockerAvailable,
