@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react'
 import { NoriApi, extractApiError } from '../api/noriApi'
 import { StatusBadge } from '../components/StatusBadge'
@@ -343,13 +344,31 @@ export function ProjectWorkspacePage() {
             </div>
           )}
           {error && (
-            <div className="whitespace-pre-wrap rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-rose-300">
-              {error}
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-rose-300">
+              <span className="whitespace-pre-wrap">{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="Dismiss error"
+                title="Dismiss"
+                className="shrink-0 rounded p-0.5 text-rose-300 hover:bg-rose-500/20 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
           {notice && !error && !busy && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-emerald-300">
-              {notice}
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-emerald-300">
+              <span>{notice}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                aria-label="Dismiss notification"
+                title="Dismiss"
+                className="shrink-0 rounded p-0.5 text-emerald-300 hover:bg-emerald-500/20 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
         </div>
