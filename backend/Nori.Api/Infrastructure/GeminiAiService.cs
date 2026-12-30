@@ -134,23 +134,23 @@ public class GeminiAiService : IAiService
                 ? new
                 {
                     model = Model,
-                    temperature = 0.2,
-                    max_tokens = 8192,
+                    temperature = 0.15,
+                    max_completion_tokens = 16384,
                     response_format = new { type = "json_object" },
                     messages = new object[]
                     {
-                        new { role = "system", content = systemPrompt + "\nRespond with valid raw JSON only. No markdown or extra commentary." },
+                        new { role = "system", content = systemPrompt + "\nRespond with valid raw JSON only. Escape all quotes and newlines inside string values properly. No markdown or extra commentary." },
                         new { role = "user", content = userPrompt }
                     }
                 }
                 : new
                 {
                     model = Model,
-                    temperature = 0.2,
-                    max_tokens = 8192,
+                    temperature = 0.15,
+                    max_completion_tokens = 16384,
                     messages = new object[]
                     {
-                        new { role = "system", content = systemPrompt + "\nRespond with valid raw JSON only. No markdown or extra commentary." },
+                        new { role = "system", content = systemPrompt + "\nRespond with valid raw JSON only. Escape all quotes and newlines inside string values properly. No markdown or extra commentary." },
                         new { role = "user", content = userPrompt }
                     }
                 };
@@ -176,7 +176,9 @@ public class GeminiAiService : IAiService
                     continue;
                 }
 
-                if ((int)res.StatusCode == 503 || detail.Contains("high demand", StringComparison.OrdinalIgnoreCase))
+                if ((int)res.StatusCode == 429 || (int)res.StatusCode == 503 ||
+                    detail.Contains("high demand", StringComparison.OrdinalIgnoreCase) ||
+                    detail.Contains("rate limit", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Experienced high demand. Try again.");
 
                 throw new InvalidOperationException("Faced problem, try again.");
@@ -323,11 +325,12 @@ public class GeminiAiService : IAiService
             - tailwindcss (utility classes)
 
             Rules:
-            - Use localStorage persistence with realistic seed data so the app works immediately without a backend server.
-            - Generate reusable components under src/components/ and views/pages under src/pages/.
+            - Keep output concise and focused: generate 3 to 5 clean, well-structured files (e.g., index.html, src/App.jsx, src/components/..., src/pages/...).
+            - Use localStorage persistence with realistic seed data (3-5 sample rows) so the app works immediately without a backend server.
             - Ensure src/App.jsx imports everything cleanly with exact relative paths.
             - Do NOT generate package.json, vite.config.js, postcss.config.js, or tailwind.config.js (the starter template already provides them).
             - Do NOT use external image URLs that might fail to load.
+            - Avoid long comments or unnecessary boilerplate so the JSON response completes cleanly.
             - Make the UI modern, responsive, dark-slate themed, crisp, and professional.
             - Return ONLY valid JSON:
               {
