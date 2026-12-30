@@ -145,3 +145,5 @@ Nori is implemented as a **Clean Architecture-inspired modular monolith** design
 - **Build provider-agnostic AI abstractions from day one:** Free-tier LLM APIs frequently deprecate models or rate-limit unexpectedly; swapping providers cleanly via env vars saved the demo.
 - **Never trust raw LLM JSON/JSX formatting:** Always combine defensive multi-format parsing, double-escape normalization, single-source generation rules, and bounded self-healing repair loops.
 - **Design for non-technical users early:** Testing with real prompts exposed jargon (`RBAC`, raw JSON, technical auth questions, missing demo login credentials, invalid future DOBs) that automated unit tests never caught.
+
+**Note - Due to Time Constraint the Premium Feature Remained to Test**
