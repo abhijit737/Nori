@@ -407,6 +407,22 @@ public class AiService : IAiService
         return ParseFilesEnvelope(json);
     }
 
+    private static string UnescapeIfDoubleEncoded(string content)
+    {
+        if (content.Contains("\\n", StringComparison.Ordinal) && !content.Contains('\n'))
+        {
+            return content
+                .Replace("\\\\", "\0")
+                .Replace("\\r\\n", "\n")
+                .Replace("\\n", "\n")
+                .Replace("\\t", "\t")
+                .Replace("\\\"", "\"")
+                .Replace("\\'", "'")
+                .Replace("\0", "\\");
+        }
+        return content;
+    }
+
     private static List<GeneratedFilePayload> ParseFilesEnvelope(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -434,7 +450,7 @@ public class AiService : IAiService
                     var content = el.TryGetProperty("content", out var cEl) ? cEl.GetString() ?? "" : "";
                     if (!PathSecurity.TryNormalizeRelativePath(path, out var safePath))
                         continue;
-                    list.Add(new GeneratedFilePayload(safePath, content));
+                    list.Add(new GeneratedFilePayload(safePath, UnescapeIfDoubleEncoded(content)));
                 }
             }
             else if (filesEl.ValueKind == JsonValueKind.Object)

@@ -125,12 +125,30 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
         return null;
       }
 
+      function normalizeSource(raw) {
+        if (typeof raw !== 'string') return '';
+        let s = raw;
+        // Handle double-escaped JSX strings returned by some LLMs (literal \" and \n instead of real quotes/newlines).
+        if (s.includes('\\n') && !s.includes('\n')) {
+          s = s
+            .replace(/\\\\/g, '\u0000')
+            .replace(/\\r\\n/g, '\n')
+            .replace(/\\n/g, '\n')
+            .replace(/\\t/g, '\t')
+            .replace(/\\"/g, '"')
+            .replace(/\\'/g, "'")
+            .replace(/\u0000/g, '\\');
+        }
+        return s;
+      }
+
       function loadModule(path) {
         if (moduleCache[path]) return moduleCache[path].exports;
-        const code = files[path];
-        if (typeof code !== 'string') {
+        const rawCode = files[path];
+        if (typeof rawCode !== 'string') {
           throw new Error('Module not found: ' + path);
         }
+        const code = normalizeSource(rawCode);
         const mod = { exports: {} };
         moduleCache[path] = mod;
 
