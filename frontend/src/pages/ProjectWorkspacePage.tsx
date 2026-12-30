@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   CheckCircle2,
@@ -52,6 +52,7 @@ export function ProjectWorkspacePage() {
 
   // Stage 3 state
   const [upgradeReport, setUpgradeReport] = useState<EnterpriseUpgradeReport | null>(null)
+  const autoTriggeredForRef = useRef<string | null>(null)
 
   const refreshProject = async (preserveTab = true) => {
     if (!id) return
@@ -146,12 +147,17 @@ export function ProjectWorkspacePage() {
     })
 
   const handleApproveSpec = () =>
-    runAction('Approving specification...', async () => {
-      if (!project?.latestSpecification) return
+    runAction('Confirming plan and generating your app...', async () => {
+      if (!project?.latestSpecification || !id) return
       await NoriApi.approveSpecification(project.latestSpecification.id)
-      setNotice('Specification confirmed! You can now generate the working React prototype.')
-      await refreshProject()
+      autoTriggeredForRef.current = id
       setTab('workspace')
+      const res = await NoriApi.generateApp(id)
+      setFiles(res.files)
+      setActiveFilePath(res.files[0]?.filePath ?? null)
+      setPreviewKey((k) => k + 1)
+      setNotice(res.message)
+      await refreshProject()
     })
 
   const handleGenerateApp = () =>
@@ -196,6 +202,20 @@ export function ProjectWorkspacePage() {
       setNotice('Enterprise upgrade package generated! Review the checklist below and download the ZIP repository.')
       await refreshProject()
     })
+
+  useEffect(() => {
+    if (
+      tab === 'workspace' &&
+      project &&
+      project.latestSpecification?.isApproved &&
+      project.latestVersion === 0 &&
+      !busy &&
+      autoTriggeredForRef.current !== project.id
+    ) {
+      autoTriggeredForRef.current = project.id
+      void handleGenerateApp()
+    }
+  }, [tab, project, busy])
 
   const parsedSpec = useMemo(() => {
     if (!specDraft) return null
