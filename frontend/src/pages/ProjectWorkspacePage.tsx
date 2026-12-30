@@ -74,9 +74,7 @@ export function ProjectWorkspacePage() {
       setActiveFilePath((prev) => (prev && f.some((x) => x.filePath === prev) ? prev : f[0]?.filePath ?? null))
     }
     if (!preserveTab) {
-      if (p.latestVersion > 0) setTab('workspace')
-      else if (p.latestSpecification) setTab('spec')
-      else setTab('stage1')
+      setTab('stage1')
     }
   }
 
@@ -229,21 +227,10 @@ export function ProjectWorkspacePage() {
             </div>
             <p className="mt-0.5 max-w-3xl truncate text-xs text-slate-400">{project.description}</p>
           </div>
-          <button
-            onClick={() => setTab('enterprise')}
-            className="inline-flex items-center gap-2 rounded-lg border border-violet-500/40 bg-violet-500/15 px-3.5 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-500/25"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            Upgrade to Enterprise
-          </button>
         </div>
 
         <div className="flex gap-1 overflow-x-auto">
           {tabButton('stage1', '1. Prompt & Clarify', <Sparkles className="h-3.5 w-3.5" />)}
-          {tabButton('spec', '2. Specification', <CheckCircle2 className="h-3.5 w-3.5" />)}
-          {tabButton('workspace', '3. Code & Live Preview', <Code2 className="h-3.5 w-3.5" />)}
-          {tabButton('enterprise', '4. Enterprise Upgrade', <ShieldCheck className="h-3.5 w-3.5" />)}
-          {tabButton('history', 'History', <History className="h-3.5 w-3.5" />)}
         </div>
       </div>
 

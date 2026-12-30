@@ -64,33 +64,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {navItem('/new', 'Create Project', <Plus className="h-4 w-4" />)}
         </nav>
 
-        {status && (
-          <div className="mx-3 mb-3 space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs">
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <Cpu className="h-3.5 w-3.5" /> Gemini AI
-              </span>
-              <span className={status.aiConfigured ? 'text-emerald-400 font-medium' : 'text-amber-400 font-medium'}>
-                {status.aiConfigured ? 'Ready' : 'Key Missing'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <Database className="h-3.5 w-3.5" /> DB
-              </span>
-              <span className="text-slate-200 truncate max-w-[115px]" title={status.databaseProvider}>
-                {status.databaseProvider.includes('InMemory') ? 'Dev Fallback' : 'PostgreSQL'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <Server className="h-3.5 w-3.5" /> Runner
-              </span>
-              <span className="text-sky-300">{status.executionMode}</span>
-            </div>
-          </div>
-        )}
-
         <div className="border-t border-slate-800 p-3">
           {user ? (
             <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/70 px-3 py-2">
@@ -121,12 +94,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </aside>
 
       <main className="flex-1 overflow-auto">
-        {status && !status.aiConfigured && (
-          <div className="border-b border-amber-500/30 bg-amber-500/10 px-6 py-2.5 text-xs text-amber-200">
-            <strong>Gemini API key not configured:</strong> Set <code className="rounded bg-amber-950/60 px-1.5 py-0.5">GEMINI_API_KEY</code> in your environment (or{' '}
-            <code className="rounded bg-amber-950/60 px-1.5 py-0.5">dotnet user-secrets set "Gemini:ApiKey" "YOUR_KEY" --project backend/Nori.Api</code>) and restart the backend to enable live AI requirement analysis and code generation.
-          </div>
-        )}
         {children}
       </main>
     </div>

@@ -39,21 +39,33 @@ public class GeminiAiService : IAiService
         _logger = logger;
     }
 
-    private string? ApiKey =>
+    private string? GroqApiKey =>
+        Environment.GetEnvironmentVariable("GROQ_API_KEY")
+        ?? _config["Groq:ApiKey"];
+
+    private string? GeminiApiKey =>
         Environment.GetEnvironmentVariable("GEMINI_API_KEY")
         ?? _config["Gemini:ApiKey"];
 
-    public string Model =>
-        Environment.GetEnvironmentVariable("GEMINI_MODEL")
-        ?? _config["Gemini:Model"]
-        ?? "gemini-3.5-flash-lite";
+    private bool UseGroq =>
+        !string.IsNullOrWhiteSpace(GroqApiKey) ||
+        (GeminiApiKey?.StartsWith("gsk_", StringComparison.Ordinal) ?? false);
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+    private string? ActiveApiKey => UseGroq ? (GroqApiKey ?? GeminiApiKey) : GeminiApiKey;
+
+    public string Model => UseGroq
+        ? (Environment.GetEnvironmentVariable("GROQ_MODEL") ?? _config["Groq:Model"] ?? "openai/gpt-oss-120b")
+        : (Environment.GetEnvironmentVariable("GEMINI_MODEL") ?? _config["Gemini:Model"] ?? "gemini-3.5-flash-lite");
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ActiveApiKey);
 
     private async Task<string> GenerateJsonAsync(string systemPrompt, string userPrompt, CancellationToken ct)
     {
         if (!IsConfigured)
             throw new AiNotConfiguredException();
+
+        if (UseGroq)
+            return await GenerateGroqJsonAsync(systemPrompt, userPrompt, ct);
 
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Model}:generateContent";
 
@@ -82,7 +94,7 @@ public class GeminiAiService : IAiService
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
         };
-        req.Headers.Add("x-goog-api-key", ApiKey!);
+        req.Headers.Add("x-goog-api-key", ActiveApiKey!);
 
         using var res = await _http.SendAsync(req, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
@@ -91,6 +103,8 @@ public class GeminiAiService : IAiService
         {
             var detail = ExtractGeminiErrorMessage(body);
             _logger.LogError("Gemini API failed ({StatusCode}): {Detail}", (int)res.StatusCode, detail);
+            if ((int)res.StatusCode == 503 || detail.Contains("high demand", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Experienced high demand. Try again.");
             throw new InvalidOperationException($"Gemini API request failed with status {(int)res.StatusCode} for model '{Model}': {detail}");
         }
 
@@ -104,6 +118,52 @@ public class GeminiAiService : IAiService
 
         if (string.IsNullOrWhiteSpace(text))
             throw new InvalidOperationException("Gemini returned an empty response.");
+
+        return StripMarkdownCodeFences(text);
+    }
+
+    private async Task<string> GenerateGroqJsonAsync(string systemPrompt, string userPrompt, CancellationToken ct)
+    {
+        const string url = "https://api.groq.com/openai/v1/chat/completions";
+        var payload = new
+        {
+            model = Model,
+            temperature = 0.25,
+            response_format = new { type = "json_object" },
+            messages = new object[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = userPrompt }
+            }
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Add("Authorization", $"Bearer {ActiveApiKey!}");
+
+        using var res = await _http.SendAsync(req, ct);
+        var body = await res.Content.ReadAsStringAsync(ct);
+
+        if (!res.IsSuccessStatusCode)
+        {
+            var detail = ExtractGeminiErrorMessage(body);
+            _logger.LogError("Groq API failed ({StatusCode}): {Detail}", (int)res.StatusCode, detail);
+            if ((int)res.StatusCode == 503 || detail.Contains("high demand", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Experienced high demand. Try again.");
+            throw new InvalidOperationException($"Groq API request failed with status {(int)res.StatusCode} for model '{Model}': {detail}");
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var text = doc.RootElement
+            .GetProperty("choices")[0]
+            .GetProperty("message")
+            .GetProperty("content")
+            .GetString();
+
+        if (string.IsNullOrWhiteSpace(text))
+            throw new InvalidOperationException("Groq returned an empty response.");
 
         return StripMarkdownCodeFences(text);
     }

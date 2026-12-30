@@ -15,7 +15,7 @@ const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 export const api = axios.create({
   baseURL,
-  timeout: 30000,
+  timeout: 90000,
   headers: { 'Content-Type': 'application/json' },
 })
 
@@ -114,6 +114,15 @@ export const NoriApi = {
 export function extractApiError(err: unknown): string {
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as { error?: string; setupHint?: string; buildError?: string } | undefined
+    const rawMsg = data?.error || err.message || ''
+    if (
+      /high demand/i.test(rawMsg) ||
+      err.response?.status === 503 ||
+      /timeout of \d+ms exceeded/i.test(rawMsg) ||
+      err.code === 'ECONNABORTED'
+    ) {
+      return 'Experienced high demand. Try again.'
+    }
     if (data?.error) {
       return data.setupHint ? `${data.error}\n${data.setupHint}` : data.buildError ? `${data.error}\n${data.buildError}` : data.error
     }
