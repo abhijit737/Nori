@@ -336,16 +336,34 @@ export function ProjectWorkspacePage() {
                       />
                       {q.suggestedOptions.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
-                          {q.suggestedOptions.map((opt) => (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt }))}
-                              className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300"
-                            >
-                              {opt}
-                            </button>
-                          ))}
+                          {q.suggestedOptions.map((opt) => {
+                            const selectedList = (answers[q.id] || '')
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                            const isSelected = selectedList.some(
+                              (s) => s.toLowerCase() === opt.toLowerCase(),
+                            )
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() => {
+                                  const next = isSelected
+                                    ? selectedList.filter((s) => s.toLowerCase() !== opt.toLowerCase())
+                                    : [...selectedList, opt]
+                                  setAnswers((prev) => ({ ...prev, [q.id]: next.join(', ') }))
+                                }}
+                                className={`rounded-full border px-2.5 py-1 text-[11px] transition ${
+                                  isSelected
+                                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200 font-medium'
+                                    : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300'
+                                }`}
+                              >
+                                {opt}
+                              </button>
+                            )
+                          })}
                         </div>
                       )}
                     </div>
@@ -426,9 +444,11 @@ export function ProjectWorkspacePage() {
                     <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Key Features</div>
                       <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-300">
-                        {(parsedSpec.features || []).map((f) => (
-                          <li key={f}>{f}</li>
-                        ))}
+                        {(parsedSpec.features || [])
+                          .filter((f) => !/role[-\s]?based access control|\brbac\b/i.test(f))
+                          .map((f) => (
+                            <li key={f}>{f}</li>
+                          ))}
                       </ul>
                     </div>
 

@@ -125,47 +125,87 @@ public class GeminiAiService : IAiService
     private async Task<string> GenerateGroqJsonAsync(string systemPrompt, string userPrompt, CancellationToken ct)
     {
         const string url = "https://api.groq.com/openai/v1/chat/completions";
-        var payload = new
+
+        // Attempt 1 with strict json_object mode; if Groq fails JSON validation, retry once without response_format
+        // and extract the JSON object from the returned text.
+        foreach (var useJsonMode in new[] { true, false })
         {
-            model = Model,
-            temperature = 0.25,
-            response_format = new { type = "json_object" },
-            messages = new object[]
+            object payload = useJsonMode
+                ? new
+                {
+                    model = Model,
+                    temperature = 0.2,
+                    max_tokens = 8192,
+                    response_format = new { type = "json_object" },
+                    messages = new object[]
+                    {
+                        new { role = "system", content = systemPrompt + "\nRespond with valid raw JSON only. No markdown or extra commentary." },
+                        new { role = "user", content = userPrompt }
+                    }
+                }
+                : new
+                {
+                    model = Model,
+                    temperature = 0.2,
+                    max_tokens = 8192,
+                    messages = new object[]
+                    {
+                        new { role = "system", content = systemPrompt + "\nRespond with valid raw JSON only. No markdown or extra commentary." },
+                        new { role = "user", content = userPrompt }
+                    }
+                };
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, url)
             {
-                new { role = "system", content = systemPrompt },
-                new { role = "user", content = userPrompt }
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+            req.Headers.Add("Authorization", $"Bearer {ActiveApiKey!}");
+
+            using var res = await _http.SendAsync(req, ct);
+            var body = await res.Content.ReadAsStringAsync(ct);
+
+            if (!res.IsSuccessStatusCode)
+            {
+                var detail = ExtractGeminiErrorMessage(body);
+                _logger.LogError("Groq API failed ({StatusCode}, jsonMode={JsonMode}): {Detail}", (int)res.StatusCode, useJsonMode, detail);
+
+                if (useJsonMode && (int)res.StatusCode == 400 &&
+                    (detail.Contains("Failed to generate JSON", StringComparison.OrdinalIgnoreCase) ||
+                     detail.Contains("json_validate_failed", StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                if ((int)res.StatusCode == 503 || detail.Contains("high demand", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Experienced high demand. Try again.");
+
+                throw new InvalidOperationException("Faced problem, try again.");
             }
-        };
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
-        };
-        req.Headers.Add("Authorization", $"Bearer {ActiveApiKey!}");
+            using var doc = JsonDocument.Parse(body);
+            var text = doc.RootElement
+                .GetProperty("choices")[0]
+                .GetProperty("message")
+                .GetProperty("content")
+                .GetString();
 
-        using var res = await _http.SendAsync(req, ct);
-        var body = await res.Content.ReadAsStringAsync(ct);
+            if (string.IsNullOrWhiteSpace(text))
+                throw new InvalidOperationException("Faced problem, try again.");
 
-        if (!res.IsSuccessStatusCode)
-        {
-            var detail = ExtractGeminiErrorMessage(body);
-            _logger.LogError("Groq API failed ({StatusCode}): {Detail}", (int)res.StatusCode, detail);
-            if ((int)res.StatusCode == 503 || detail.Contains("high demand", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Experienced high demand. Try again.");
-            throw new InvalidOperationException($"Groq API request failed with status {(int)res.StatusCode} for model '{Model}': {detail}");
+            var extracted = ExtractFirstJsonObject(StripMarkdownCodeFences(text));
+            if (extracted != null) return extracted;
         }
 
-        using var doc = JsonDocument.Parse(body);
-        var text = doc.RootElement
-            .GetProperty("choices")[0]
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString();
+        throw new InvalidOperationException("Faced problem, try again.");
+    }
 
-        if (string.IsNullOrWhiteSpace(text))
-            throw new InvalidOperationException("Groq returned an empty response.");
-
-        return StripMarkdownCodeFences(text);
+    private static string? ExtractFirstJsonObject(string text)
+    {
+        var start = text.IndexOf('{');
+        var end = text.LastIndexOf('}');
+        if (start >= 0 && end > start)
+            return text[start..(end + 1)];
+        return null;
     }
 
     private static string ExtractGeminiErrorMessage(string body)
@@ -242,8 +282,9 @@ public class GeminiAiService : IAiService
     public async Task<ApplicationSpecification> GenerateSpecificationAsync(string projectName, string conversationTranscript, string? extraNotes, CancellationToken ct = default)
     {
         const string sys = """
-            You are Nori, a senior software architect.
+            You are Nori, a senior product analyst.
             Generate a clean, structured application specification from the requirement and clarification answers.
+            Do NOT include technical jargon like "Role-based access control (RBAC)" in the features list — describe concrete user-facing business capabilities instead.
             Return ONLY valid JSON matching this exact schema:
             {
               "applicationName": "string",

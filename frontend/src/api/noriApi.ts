@@ -126,6 +126,14 @@ export function extractApiError(err: unknown): string {
     ) {
       return 'Experienced high demand. Try again.'
     }
+    if (
+      /failed to generate json/i.test(rawMsg) ||
+      /failed_generation/i.test(rawMsg) ||
+      /groq api request failed/i.test(rawMsg) ||
+      /gemini api request failed/i.test(rawMsg)
+    ) {
+      return 'Faced problem, try again.'
+    }
     if (data?.error) {
       return data.setupHint ? `${data.error}\n${data.setupHint}` : data.buildError ? `${data.error}\n${data.buildError}` : data.error
     }
