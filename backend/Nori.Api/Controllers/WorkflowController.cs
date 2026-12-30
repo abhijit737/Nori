@@ -403,7 +403,21 @@ public class WorkflowController : ControllerBase
 
         if (currentFiles.Count == 0) return BadRequest(new { error = "No generated files found for this project." });
 
-        var build = await _exec.WriteAndBuildAsync(id, currentFiles, ct);
+        BuildResultDto build;
+        try
+        {
+            build = await _exec.WriteAndBuildAsync(id, currentFiles, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Live build/preview runner unavailable for {ProjectId}; preview renders directly in browser.", id);
+            build = new BuildResultDto(
+                BuildStatus: "Skipped",
+                ExecutionMode: _exec.ExecutionMode,
+                PreviewUrl: null,
+                OutputLog: "Preview renders directly in the browser on cloud hosting.",
+                ErrorMessage: null);
+        }
         RecordBuild(project, project.LatestVersion, build);
         await _db.SaveChangesAsync(ct);
         return Ok(build);

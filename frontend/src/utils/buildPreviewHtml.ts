@@ -67,8 +67,11 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
       }
 
       // Minimal proxy for lucide-react icons so generated imports never crash.
-      const lucideProxy = new Proxy({}, {
-        get: function (_target, prop) {
+      const lucideProxy = new Proxy({ __esModule: true }, {
+        get: function (target, prop) {
+          if (prop === '__esModule') return true;
+          if (prop === 'default') return target;
+          if (prop === 'then' || typeof prop === 'symbol') return undefined;
           return function IconStub(props) {
             const cls = (props && props.className) || 'w-4 h-4';
             return React.createElement('svg', {
@@ -85,6 +88,15 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
           };
         }
       });
+
+      function findFileKey(candidate) {
+        const lower = candidate.toLowerCase();
+        const keys = Object.keys(files);
+        for (const k of keys) {
+          if (k === candidate || k.toLowerCase() === lower) return k;
+        }
+        return null;
+      }
 
       function resolvePath(fromPath, request) {
         if (!request.startsWith('.')) return null;
@@ -107,7 +119,8 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
           joined + '/index.js'
         ];
         for (const c of candidates) {
-          if (Object.prototype.hasOwnProperty.call(files, c)) return c;
+          const found = findFileKey(c);
+          if (found) return found;
         }
         return null;
       }
@@ -136,7 +149,7 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
           if (req.endsWith('.css')) return {};
           const resolved = resolvePath(path, req);
           if (resolved) return loadModule(resolved);
-          return {};
+          return function MissingModuleFallback() { return null; };
         }
 
         const fn = new Function('require', 'module', 'exports', 'React', transformed);
@@ -144,16 +157,30 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
         return mod.exports;
       }
 
+      function resolveComponent(mod) {
+        if (typeof mod === 'function') return mod;
+        if (mod && typeof mod.default === 'function') return mod.default;
+        if (mod && mod.default && typeof mod.default.default === 'function') return mod.default.default;
+        if (mod && typeof mod.App === 'function') return mod.App;
+        if (mod && typeof mod === 'object') {
+          const fn = Object.values(mod).find(function (v) { return typeof v === 'function'; });
+          if (fn) return fn;
+        }
+        return null;
+      }
+
       try {
-        const entry = ['src/App.jsx', 'src/App.js', 'src/App.tsx', 'App.jsx'].find(function (p) {
-          return Object.prototype.hasOwnProperty.call(files, p);
-        });
+        const entry = ['src/App.jsx', 'src/App.js', 'src/App.tsx', 'App.jsx'].map(findFileKey).find(Boolean);
         if (!entry) {
           showError('Could not find src/App.jsx in generated files.');
           return;
         }
         const appMod = loadModule(entry);
-        const App = appMod.default || appMod.App || appMod;
+        const App = resolveComponent(appMod);
+        if (!App) {
+          showError('Could not find a valid React component export in ' + entry);
+          return;
+        }
         const root = ReactDOM.createRoot(document.getElementById('root'));
         root.render(React.createElement(App));
       } catch (err) {
