@@ -31,7 +31,10 @@ Every application generated or updated by Nori MUST follow ALL rules below unles
 - Ask **only** business, workflow, and product questions — never technical stack/database/auth-protocol questions.
 - Do not expose raw JSON, API endpoints, or source code to non-technical users in the main UI.
 
-## 5. Clean Output & Preview Compatibility
+## 5. Domain Reasoning, Right Icons & Clean Output
+- **Think through the domain first:** Before writing code, derive realistic fields, statuses, workflows, and edge-case validations specific to the user's industry (e.g., clinics: patients/doctors/appointments/prescriptions/working hours; HR: departments/leave approvals; inventory: SKU/quantity/reorder alerts).
+- **Use the right icon for every module and action:** Always match each menu item and button with a distinct, appropriate `lucide-react` icon (e.g., `LayoutDashboard`, `Users`, `Calendar`, `Stethoscope`, `Pill`, `FileText`, `Plus`, `Pencil`, `Trash2`, `Search`, `Settings`, `LogOut`, `Eye`, `EyeOff`). Never reuse the same icon for unrelated actions.
+- **Double-check variable & import integrity:** Never reference an undeclared variable (such as `form` or `editing`) or missing import. Verify every `onClick`/`onChange` handler matches an existing state/function.
 - Generate 3–5 clean, focused JSX files (`index.html`, `src/App.jsx`, `src/components/...`, `src/pages/...`).
 - Use only `react`, `react-dom`, `lucide-react`, and `tailwindcss`.
 - Default-export `App` from `src/App.jsx`.
