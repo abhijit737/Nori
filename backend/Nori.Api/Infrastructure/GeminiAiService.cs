@@ -405,21 +405,58 @@ public class GeminiAiService : IAiService
     private static List<GeneratedFilePayload> ParseFilesEnvelope(string json)
     {
         using var doc = JsonDocument.Parse(json);
-        if (!doc.RootElement.TryGetProperty("files", out var filesEl) || filesEl.ValueKind != JsonValueKind.Array)
-            throw new InvalidOperationException("Gemini response did not include a 'files' array.");
+        var root = doc.RootElement;
+
+        // Handle double-encoded JSON strings returned occasionally by LLMs.
+        if (root.ValueKind == JsonValueKind.String)
+        {
+            var inner = root.GetString();
+            if (string.IsNullOrWhiteSpace(inner))
+                throw new InvalidOperationException("Faced problem, try again.");
+            return ParseFilesEnvelope(inner);
+        }
 
         var list = new List<GeneratedFilePayload>();
-        foreach (var el in filesEl.EnumerateArray())
+
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("files", out var filesEl))
         {
-            var path = el.GetProperty("path").GetString() ?? "";
-            var content = el.GetProperty("content").GetString() ?? "";
-            if (!PathSecurity.TryNormalizeRelativePath(path, out var safePath))
-                continue;
-            list.Add(new GeneratedFilePayload(safePath, content));
+            if (filesEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in filesEl.EnumerateArray())
+                {
+                    if (el.ValueKind != JsonValueKind.Object) continue;
+                    var path = el.TryGetProperty("path", out var pEl) ? pEl.GetString() ?? "" : "";
+                    var content = el.TryGetProperty("content", out var cEl) ? cEl.GetString() ?? "" : "";
+                    if (!PathSecurity.TryNormalizeRelativePath(path, out var safePath))
+                        continue;
+                    list.Add(new GeneratedFilePayload(safePath, content));
+                }
+            }
+            else if (filesEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in filesEl.EnumerateObject())
+                {
+                    if (prop.Value.ValueKind != JsonValueKind.String) continue;
+                    if (!PathSecurity.TryNormalizeRelativePath(prop.Name, out var safePath))
+                        continue;
+                    list.Add(new GeneratedFilePayload(safePath, prop.Value.GetString() ?? ""));
+                }
+            }
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            // Fallback: { "src/App.jsx": "..." } dictionary format.
+            foreach (var prop in root.EnumerateObject())
+            {
+                if (prop.Value.ValueKind != JsonValueKind.String) continue;
+                if (!PathSecurity.TryNormalizeRelativePath(prop.Name, out var safePath))
+                    continue;
+                list.Add(new GeneratedFilePayload(safePath, prop.Value.GetString() ?? ""));
+            }
         }
 
         if (list.Count == 0)
-            throw new InvalidOperationException("No valid safe source files were returned by Gemini.");
+            throw new InvalidOperationException("Faced problem, try again.");
 
         return list;
     }
