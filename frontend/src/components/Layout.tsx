@@ -149,15 +149,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         </button>
                       </div>
                     ) : (
-                      <div className="flex items-start justify-between gap-1.5">
-                        <Link to={`/projects/${p.id}`} className="min-w-0 flex-1">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => navigate(`/projects/${p.id}`)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') navigate(`/projects/${p.id}`)
+                        }}
+                        className="flex cursor-pointer items-start justify-between gap-1.5"
+                      >
+                        <div className="min-w-0 flex-1">
                           <div className="truncate text-xs font-medium text-slate-100">{p.projectName}</div>
                           <div className="mt-0.5 text-[10px] text-slate-400">{p.status}</div>
-                        </Link>
+                        </div>
                         <div className="flex shrink-0 items-center gap-0.5">
                           <button
                             type="button"
-                            onClick={() => startEdit(p)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              startEdit(p)
+                            }}
                             title="Rename project"
                             aria-label={`Rename ${p.projectName}`}
                             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
@@ -166,7 +177,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleDelete(p)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void handleDelete(p)
+                            }}
                             title="Delete project"
                             aria-label={`Delete ${p.projectName}`}
                             className="rounded p-1 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"

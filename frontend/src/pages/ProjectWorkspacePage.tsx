@@ -74,12 +74,23 @@ export function ProjectWorkspacePage() {
       setActiveFilePath((prev) => (prev && f.some((x) => x.filePath === prev) ? prev : f[0]?.filePath ?? null))
     }
     if (!preserveTab) {
-      setTab('stage1')
+      if (p.latestVersion > 0) setTab('workspace')
+      else if (p.latestSpecification) setTab('spec')
+      else setTab('stage1')
     }
   }
 
   useEffect(() => {
     setLoading(true)
+    setError(null)
+    setNotice(null)
+    setAnalysis(null)
+    setAnswers({})
+    setPrompt('')
+    setSpecDraft('')
+    setFiles([])
+    setActiveFilePath(null)
+    setUpgradeReport(null)
     refreshProject(false)
       .catch((e) => setError(extractApiError(e)))
       .finally(() => setLoading(false))
