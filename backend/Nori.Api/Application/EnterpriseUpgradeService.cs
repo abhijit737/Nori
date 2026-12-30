@@ -95,7 +95,11 @@ public class EnterpriseUpgradeService : IEnterpriseUpgradeService
         var securityFindings = ScanForSecrets(currentFiles);
 
         var appName = spec?.ApplicationName ?? project.ProjectName;
-        var roles = spec?.Users?.Count > 0 ? spec.Users : new List<string> { "Admin", "User" };
+        var roles = spec?.Users?.Count > 0
+            ? (spec.Users.Any(r => r.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase))
+                ? spec.Users
+                : new List<string> { "SuperAdmin" }.Concat(spec.Users).ToList())
+            : new List<string> { "SuperAdmin", "Admin", "User" };
 
         // 3. Generate Enterprise ASP.NET Core + PostgreSQL + JWT + RBAC + AuditLog backend scaffolding
         await File.WriteAllTextAsync(Path.Combine(backendDir, "Enterprise.Api.csproj"), """
@@ -150,7 +154,9 @@ public class EnterpriseUpgradeService : IEnterpriseUpgradeService
 
             builder.Services.AddAuthorization(opts =>
             {
-                opts.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin", "Administrator"));
+                // SuperAdmin has full unrestricted access; adapt additional policies to prompt rules.
+                opts.AddPolicy("SuperAdminOnly", policy => policy.RequireRole("SuperAdmin"));
+                opts.AddPolicy("AdminOnly", policy => policy.RequireRole("SuperAdmin", "Admin", "Administrator"));
             });
 
             builder.Services.AddControllers();
@@ -360,7 +366,7 @@ public class EnterpriseUpgradeService : IEnterpriseUpgradeService
         var items = new List<EnterpriseCheckItem>
         {
             new("JWT Authentication", "Scaffolded", "ASP.NET Core JwtBearer middleware configured requiring JWT_SECRET env var.", true),
-            new("Role-Based Authorization", "Scaffolded", $"AdminOnly policy generated. Detected spec roles: {string.Join(", ", roles)}.", true),
+            new("Role-Based Authorization", "Scaffolded", $"SuperAdminOnly & AdminOnly policies generated. Roles: {string.Join(", ", roles)}. User deletion authority defaults to SuperAdmin unless overridden by prompt business rules.", true),
             new("PostgreSQL + EF Core", "Scaffolded", "Npgsql AppDbContext and docker-compose Postgres 16 service generated.", true),
             new("EF Core Migrations", "Instructions Included", "Run `dotnet ef migrations add InitialCreate && dotnet ef database update` against target Postgres.", true),
             new("Separate Frontend & Backend", "Implemented", "Split into frontend/ (React) and backend/ (ASP.NET Core Web API).", false),

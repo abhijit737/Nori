@@ -32,7 +32,7 @@
 | **Frontend** | React 18, Vite 5, TypeScript, Tailwind CSS, Axios (90s timeout + `AbortController`), Monaco Editor, React Router 6 |
 | **Backend** | ASP.NET Core **10 LTS** (`net10.0`) Web API (C#), Modular Monolith, Swagger/OpenAPI |
 | **Database** | **PostgreSQL** via Entity Framework Core (`Npgsql.EntityFrameworkCore.PostgreSQL`), 9 tables + performance indexes |
-| **Security** | JWT Bearer Auth + BCrypt password hashing, path-traversal protection, fixed-window rate limiting (`120 req/min/IP`), `2 MB` request body limit, `CORS_ALLOWED_ORIGINS` env config |
+| **Security** | JWT Bearer Auth + BCrypt password hashing, **`SuperAdmin` role with full access & user-deletion authority** (`SuperAdminOnly` / `AdminOrSuperAdmin` policies; adaptable per prompt in generated apps), path-traversal protection, fixed-window rate limiting (`120 req/min/IP`), `2 MB` request body limit, `CORS_ALLOWED_ORIGINS` env config |
 | **AI Providers** | **Groq** (`openai/gpt-oss-120b` via `GROQ_API_KEY`, automatic retry fallback for JSON output) **or** **Google Gemini** (`gemini-3.5-flash-lite` via `GEMINI_API_KEY` + `x-goog-api-key` header) |
 | **Testing** | xUnit (`tests/Nori.Api.Tests/`, **15 / 15 passing** on `net10.0`) |
 

@@ -284,7 +284,15 @@ public class GeminiAiService : IAiService
         const string sys = """
             You are Nori, a senior product analyst.
             Generate a clean, structured application specification from the requirement and clarification answers.
-            Do NOT include technical jargon like "Role-based access control (RBAC)" in the features list — describe concrete user-facing business capabilities instead.
+
+            SECURITY & ROLE RULES (ALWAYS APPLY):
+            - Always include "SuperAdmin" in "users" with FULL access to every feature, record, setting, and user management action in the system.
+            - Include additional domain-appropriate user roles based on the prompt (e.g., Admin, Manager, Staff, Doctor, Receptionist, Patient, Customer, etc.).
+            - In "businessRules", ALWAYS explicitly state:
+              1. Who has authority to delete users (default: ONLY SuperAdmin, unless the user's prompt explicitly grants user-deletion authority to another role).
+              2. Each role's exact permissions, adapting dynamically to every rule requested in the user's prompt.
+            - Do NOT include technical jargon like "Role-based access control (RBAC)" or "JWT" inside "features" — describe concrete user-facing business capabilities instead.
+
             Return ONLY valid JSON matching this exact schema:
             {
               "applicationName": "string",

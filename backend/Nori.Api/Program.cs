@@ -95,7 +95,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("SuperAdminOnly", policy => policy.RequireRole("SuperAdmin"));
+    options.AddPolicy("AdminOrSuperAdmin", policy => policy.RequireRole("SuperAdmin", "Admin"));
+});
 
 // Application & Infrastructure DI
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();

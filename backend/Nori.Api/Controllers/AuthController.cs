@@ -28,12 +28,14 @@ public class AuthController : ControllerBase
         if (await _db.Users.AnyAsync(u => u.Email == email, ct))
             return Conflict(new { error = "An account with this email already exists." });
 
+        // First registered user becomes SuperAdmin so every Nori instance has a full-access owner.
+        var isFirstUser = !await _db.Users.AsNoTracking().AnyAsync(ct);
         var user = new User
         {
             Name = req.Name.Trim(),
             Email = email,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password),
-            Role = "User"
+            Role = isFirstUser ? "SuperAdmin" : "User"
         };
 
         _db.Users.Add(user);
@@ -81,5 +83,41 @@ public class AuthController : ControllerBase
             email = User.FindFirstValue(ClaimTypes.Email),
             role = User.FindFirstValue(ClaimTypes.Role)
         });
+    }
+
+    // Only SuperAdmin has authority to list or delete users in Nori.
+    [Authorize(Roles = "SuperAdmin")]
+    [HttpGet("/api/users")]
+    public async Task<ActionResult<object>> ListUsers(CancellationToken ct)
+    {
+        var users = await _db.Users
+            .AsNoTracking()
+            .OrderByDescending(u => u.CreatedAt)
+            .Select(u => new { u.Id, u.Name, u.Email, u.Role, u.CreatedAt })
+            .ToListAsync(ct);
+        return Ok(users);
+    }
+
+    [Authorize(Roles = "SuperAdmin")]
+    [HttpDelete("/api/users/{id:guid}")]
+    public async Task<IActionResult> DeleteUser(Guid id, CancellationToken ct)
+    {
+        var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        if (string.Equals(actorId, id.ToString(), StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "SuperAdmin cannot delete their own active account." });
+
+        var user = await _db.Users.FindAsync(new object[] { id }, ct);
+        if (user == null) return NotFound(new { error = "User not found." });
+
+        _db.Users.Remove(user);
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = Guid.TryParse(actorId, out var parsedActor) ? parsedActor : null,
+            Action = "USER_DELETED",
+            EntityType = "User",
+            EntityId = id.ToString()
+        });
+        await _db.SaveChangesAsync(ct);
+        return NoContent();
     }
 }
