@@ -68,6 +68,33 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
 
       window.addEventListener('error', function (e) { showError(e.error || e.message); });
 
+      // Automatically attach a clean Show/Hide toggle to any <input type="password"> inside previewed apps.
+      function enhancePasswordInputs() {
+        document.querySelectorAll('input[type="password"]').forEach(function (inp) {
+          if (inp.dataset.noriPwEnhanced) return;
+          inp.dataset.noriPwEnhanced = '1';
+          const parent = inp.parentElement;
+          if (!parent) return;
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'position:relative;width:100%;';
+          parent.insertBefore(wrap, inp);
+          wrap.appendChild(inp);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'Show';
+          btn.setAttribute('aria-label', 'Toggle password visibility');
+          btn.style.cssText = 'position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:600;color:#94a3b8;background:transparent;border:none;cursor:pointer;padding:2px 4px;';
+          btn.addEventListener('click', function () {
+            const hidden = inp.type === 'password';
+            inp.type = hidden ? 'text' : 'password';
+            btn.textContent = hidden ? 'Hide' : 'Show';
+          });
+          inp.style.paddingRight = '48px';
+          wrap.appendChild(btn);
+        });
+      }
+      new MutationObserver(enhancePasswordInputs).observe(document.body, { childList: true, subtree: true });
+
       // Provide safe in-memory localStorage fallback inside sandboxed iframes
       // so generated CRUD apps never throw SecurityError on Add/Edit/Delete.
       try {
