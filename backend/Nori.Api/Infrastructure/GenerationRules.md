@@ -33,5 +33,6 @@ Every application generated or updated by Nori MUST follow ALL rules below unles
 - Generate 3–5 clean, focused JSX files (`index.html`, `src/App.jsx`, `src/components/...`, `src/pages/...`).
 - Use only `react`, `react-dom`, `lucide-react`, and `tailwindcss`.
 - Default-export `App` from `src/App.jsx`.
+- Always guard nullable state/records with optional chaining (`record?.name`) or default values (`const form = editing ?? emptyForm`) so forms and modals never crash with `Cannot read properties of null`.
 - Do NOT use external image URLs.
 - Do NOT double-escape quotes, newlines, or backticks in source code.
