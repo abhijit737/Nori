@@ -199,15 +199,21 @@ export function buildPreviewHtml(files: GeneratedFileDto[]): string {
           showError('Could not find src/App.jsx in generated files.');
           return;
         }
+        const rootEl = document.getElementById('root');
         const appMod = loadModule(entry);
+        const errEl = document.getElementById('nori-error');
+        // If src/App.jsx already mounted itself via createRoot(...).render(<App />), do not show a false export error.
+        if (rootEl && rootEl.hasChildNodes()) {
+          if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+          return;
+        }
         const App = resolveComponent(appMod);
         if (!App) {
           showError('Could not find a valid React component export in ' + entry);
           return;
         }
-        const errEl = document.getElementById('nori-error');
         if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
-        const root = ReactDOM.createRoot(document.getElementById('root'));
+        const root = ReactDOM.createRoot(rootEl);
         root.render(React.createElement(App));
       } catch (err) {
         showError(err);
